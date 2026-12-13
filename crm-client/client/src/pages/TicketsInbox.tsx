@@ -192,6 +192,7 @@ export default function TicketsInbox() {
   const [typeDraft, setTypeDraft] = useState("");
   const [agentDraft, setAgentDraft] = useState("");
   const [isSavingProperties, setIsSavingProperties] = useState(false);
+  const [missingSaleFor, setMissingSaleFor] = useState<string | null>(null);
   const isGlobalAdminUser = isGlobalAdmin(user);
 
   const getUserBoardRole = (board: Board): "admin" | "member" | "guest" | "observer" | null => {
@@ -327,6 +328,10 @@ export default function TicketsInbox() {
       null,
     [filteredTickets, tickets, selectedTicketId]
   );
+
+  useEffect(() => {
+    setMissingSaleFor(null);
+  }, [selectedTicket?.card._id]);
 
   useEffect(() => {
     if (!selectedTicket) return;
@@ -605,6 +610,14 @@ export default function TicketsInbox() {
       toast.error("You do not have permission on this board");
       return;
     }
+    // A closed case must have a sale behind it, otherwise accounting has nothing to bill
+    // and the case silently becomes a "Won" with no money attached.
+    if (!ticket.card.orderId) {
+      setMissingSaleFor(ticket.card._id);
+      toast.error("This case has no sale yet. Create the sale from the quote first.");
+      return;
+    }
+    setMissingSaleFor(null);
     try {
       const updated = await cardApi.update(ticket.board._id, ticket.list._id, ticket.card._id, {
         salesStage: "Won",
@@ -624,6 +637,12 @@ export default function TicketsInbox() {
       toast.error("You do not have permission on this board");
       return;
     }
+    if (!ticket.card.orderId) {
+      setMissingSaleFor(ticket.card._id);
+      toast.error("There is no sale to send yet. Create the sale from the quote first.");
+      return;
+    }
+    setMissingSaleFor(null);
     try {
       const updated = await cardApi.update(ticket.board._id, ticket.list._id, ticket.card._id, {
         salesStage: ticket.card.salesStage === "Won" ? ticket.card.salesStage : "Won",
@@ -1010,6 +1029,26 @@ export default function TicketsInbox() {
                     </div>
                   </div>
                 </div>
+
+                {missingSaleFor === selectedTicket.card._id && !selectedTicket.card.orderId && (
+                  <div className="border-b border-[#F5D9A8] bg-[#FFF8E6] px-5 py-3 text-sm text-[#7A4E00]">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="font-semibold">This case has no sale yet.</div>
+                        <div className="mt-0.5 text-[#8A5A00]">
+                          Close the case from its sale, not from the case itself. Accept the quote to create the sale, then send it to accounting.
+                        </div>
+                      </div>
+                      <Button
+                        size="sm"
+                        className="rounded-2xl bg-[#F0A500] text-white hover:bg-[#D68F00]"
+                        onClick={() => setLocation(`/board/${selectedTicket.board._id}?card=${selectedTicket.card._id}`)}
+                      >
+                        Open the quote
+                      </Button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex min-h-0 flex-1 overflow-hidden">
                   <section className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
