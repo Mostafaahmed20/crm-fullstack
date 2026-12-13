@@ -12,7 +12,7 @@ import { Card } from "../models/Card.js";
 import { User } from "../models/User.js";
 import { writeAuditEvent } from "../lib/audit.js";
 import { AuthRequest, authMiddleware, requireVerifiedEmail, requireWorkflowRole, requireAnyWorkflowRole } from "../middleware/auth.js";
-import { isAccountingLocked } from "../lib/accountingReadiness.js";
+import { isAccountingLocked, isSaleFinanciallyClosed } from "../lib/accountingReadiness.js";
 
 import { findAccessibleOrder, getAccessibleOrderFilter } from "../lib/orderAccess.js";
 
@@ -70,7 +70,7 @@ router.get("/:orderId/payments", async (req: AuthRequest, res: Response) => {
 router.post("/:orderId/payments", requireAnyWorkflowRole(["sales", "accounting"]), async (req: AuthRequest, res: Response) => {
   const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
   if (!order) return res.status(404).json({ message: "Order not found" });
-  if (isAccountingLocked(order.accountingStatus)) return res.status(409).json({ message: "Order payments are locked after accounting handoff" });
+  if (isSaleFinanciallyClosed(order)) return res.status(409).json({ message: "This sale is closed; reopen it with an amendment before recording more payments" });
 
   const amount = Math.round(Number(req.body?.amount || 0) * 100) / 100;
   if (!Number.isFinite(amount) || amount <= 0) return res.status(400).json({ message: "Payment amount must be greater than zero" });
@@ -146,7 +146,7 @@ router.post("/:orderId/payments", requireAnyWorkflowRole(["sales", "accounting"]
 router.post("/:orderId/payments/:paymentId/confirm-transfer", requireAnyWorkflowRole(["sales", "accounting"]), async (req: AuthRequest, res: Response) => {
   const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
   if (!order) return res.status(404).json({ message: "Order not found" });
-  if (isAccountingLocked(order.accountingStatus)) return res.status(409).json({ message: "Payments are locked after accounting handoff" });
+  if (isSaleFinanciallyClosed(order)) return res.status(409).json({ message: "This sale is closed; reopen it with an amendment before confirming more payments" });
 
   const payment = await OrderPayment.findOne({ _id: req.params.paymentId, orderId: order._id });
   if (!payment) return res.status(404).json({ message: "Payment not found" });

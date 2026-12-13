@@ -8,6 +8,34 @@ export function isAccountingClosed(status: unknown): boolean {
   return String(status || "").toLowerCase() === "closed";
 }
 
+const ORDER_TERMINAL_STATUSES = ["completed", "closed", "cancelled", "refunded"];
+
+/**
+ * Money can be recorded until the sale itself is finished. The accounting handoff locks the
+ * sale details (services, prices), not the collection: the accountant is the one who records
+ * the balance after the handoff.
+ */
+export function isSaleFinanciallyClosed(order: { status?: unknown; accountingStatus?: unknown } | null | undefined): boolean {
+  if (!order) return false;
+  const status = String(order.status || "").toLowerCase();
+  return ORDER_TERMINAL_STATUSES.includes(status) || isAccountingClosed(order.accountingStatus);
+}
+
+/**
+ * The card stage follows the sale once a sale exists: won when the sale is handed to accounting
+ * or closed, lost when it is cancelled. Before that, sales owns the stage.
+ */
+export function deriveSalesStageFromOrder(order: { status?: unknown; accountingStatus?: unknown } | null | undefined): "Won" | "Lost" | undefined {
+  if (!order) return undefined;
+  const status = String(order.status || "").toLowerCase();
+  if (status === "cancelled" || status === "refunded") return "Lost";
+  const accounting = String(order.accountingStatus || "").toLowerCase();
+  if (["sent", "received", "closed"].includes(accounting) || status === "completed" || status === "closed") {
+    return "Won";
+  }
+  return undefined;
+}
+
 export function getAccountingReadiness(input: {
   customer?: ReadinessCustomer | null;
   items?: ReadinessOrderItem[];

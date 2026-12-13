@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { getAccountingReadiness, isAccountingLocked } from "../lib/accountingReadiness.js";
+import { deriveSalesStageFromOrder, getAccountingReadiness, isAccountingLocked, isSaleFinanciallyClosed } from "../lib/accountingReadiness.js";
 
 const completeCase = {
   customer: { agencyName: "Example Travel", location: "Cairo", email: "ops@example.test" },
@@ -74,4 +74,20 @@ test("accounting handoff locks sent, received, and closed orders", () => {
   assert.equal(isAccountingLocked("sent"), true);
   assert.equal(isAccountingLocked("received"), true);
   assert.equal(isAccountingLocked("closed"), true);
+});
+
+test("payments stay open through the accounting handoff and close only with the sale", () => {
+  assert.equal(isSaleFinanciallyClosed({ status: "confirmed", accountingStatus: "sent" }), false);
+  assert.equal(isSaleFinanciallyClosed({ status: "confirmed", accountingStatus: "received" }), false);
+  assert.equal(isSaleFinanciallyClosed({ status: "completed", accountingStatus: "closed" }), true);
+  assert.equal(isSaleFinanciallyClosed({ status: "cancelled", accountingStatus: "sent" }), true);
+  assert.equal(isSaleFinanciallyClosed(null), false);
+});
+
+test("the case stage follows the sale once it is handed over or closed", () => {
+  assert.equal(deriveSalesStageFromOrder({ status: "draft", accountingStatus: "not_ready" }), undefined);
+  assert.equal(deriveSalesStageFromOrder({ status: "confirmed", accountingStatus: "sent" }), "Won");
+  assert.equal(deriveSalesStageFromOrder({ status: "completed", accountingStatus: "closed" }), "Won");
+  assert.equal(deriveSalesStageFromOrder({ status: "cancelled", accountingStatus: "sent" }), "Lost");
+  assert.equal(deriveSalesStageFromOrder(null), undefined);
 });

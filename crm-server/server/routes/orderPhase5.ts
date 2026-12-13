@@ -7,7 +7,7 @@ import { OrderFulfillment } from "../models/OrderFulfillment.js";
 import { OrderPayment, calculateOrderPaymentTotals } from "../models/OrderPayment.js";
 import { OrderAmendment } from "../models/OrderAmendment.js";
 import { Card } from "../models/Card.js";
-import { getAccountingReadiness, isAccountingLocked } from "../lib/accountingReadiness.js";
+import { deriveSalesStageFromOrder, getAccountingReadiness, isAccountingLocked } from "../lib/accountingReadiness.js";
 import { writeAuditEvent } from "../lib/audit.js";
 import { getSocketInstance } from "../socket.js";
 import { AuthRequest, authMiddleware, requireVerifiedEmail, requireWorkflowRole } from "../middleware/auth.js";
@@ -47,6 +47,11 @@ async function syncLinkedCardAccounting(order: InstanceType<typeof Order>, updat
       // The saved accounting state remains authoritative if realtime is unavailable.
     }
   }
+}
+
+function stageForCard(order: { status?: unknown; accountingStatus?: unknown }): Record<string, string> {
+  const stage = deriveSalesStageFromOrder(order);
+  return stage ? { salesStage: stage } : {};
 }
 
 router.get("/:orderId/accounting/readiness", async (req: AuthRequest, res: Response) => {
@@ -147,7 +152,7 @@ router.post("/:orderId/accounting/handoff", requireWorkflowRole("sales"), async 
     capturedAt: new Date(),
   };
   await order.save();
-  await syncLinkedCardAccounting(order, { accountingStatus: "Sent to accounting" }, req.userId);
+  await syncLinkedCardAccounting(order, { accountingStatus: "Sent to accounting", ...stageForCard(order) }, req.userId);
   await writeAuditEvent({
     req,
     action: "accounting.handoff",
@@ -172,7 +177,7 @@ router.post("/:orderId/accounting/receive", requireWorkflowRole("accounting"), a
   order.accountingReceivedAt = new Date();
   order.accountingReceivedBy = req.userId;
   await order.save();
-  await syncLinkedCardAccounting(order, { accountingStatus: "Accounting received", accountingReference: reference, accountingNotes: order.accountingNotes }, req.userId);
+  await syncLinkedCardAccounting(order, { accountingStatus: "Accounting received", accountingReference: reference, accountingNotes: order.accountingNotes, ...stageForCard(order) }, req.userId);
   await writeAuditEvent({ req, action: "accounting.received", message: `Accounting received order ${order.orderNumber}`, category: "finance", target: { id: order._id, type: "order", label: order.orderNumber }, meta: { accountingReference: reference } });
   res.json({ order });
 });
@@ -181,7 +186,15 @@ router.post("/:orderId/accounting/close", requireWorkflowRole("accounting"), asy
   const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (order.accountingStatus !== "received") return res.status(409).json({ message: "Receive the sale from sales before closing it" });
-  if (order.balance > 0.009) return res.status(409).json({ message: "Settle the customer balance before closing the sale" });
+  const closePayments = await OrderPayment.find({ orderId: order._id });
+  const closeTotals = calculateOrderPaymentTotals(closePayments.map((payment) => ({ amount: payment.amount, status: payment.status })));
+  const collected = Math.max(Number(order.amountPaid || 0), Number(closeTotals.net || 0));
+  const customerTotal = Number(order.customerTotal || 0);
+  const balanceSettled = Number(order.balance || 0) <= 0.009 || collected + 0.009 >= customerTotal;
+  if (!balanceSettled) {
+    const remaining = Math.max(0, customerTotal - collected);
+    return res.status(409).json({ message: `Settle the customer balance before closing the sale (${remaining.toFixed(2)} ${order.currency} left)` });
+  }
 
   const fulfillments = await OrderFulfillment.find({ orderId: order._id, status: { $ne: "cancelled" } });
   const openSupplierBalance = fulfillments.some((item) => {
@@ -218,7 +231,7 @@ router.post("/:orderId/accounting/close", requireWorkflowRole("accounting"), asy
     };
     await completedAmendment.save();
   }
-  await syncLinkedCardAccounting(order, { status: "Closed", accountingStatus: "Closed" }, req.userId);
+  await syncLinkedCardAccounting(order, { status: "Closed", accountingStatus: "Closed", salesStage: "Won" }, req.userId);
   await writeAuditEvent({ req, action: "sale.closed", message: `Closed sale ${order.orderNumber}`, category: "finance", target: { id: order._id, type: "order", label: order.orderNumber }, meta: { ...(order.accountingSnapshot || {}), accountingReference: order.accountingReference } });
   res.json({ order });
 });
