@@ -132,18 +132,15 @@ export function QuotationEditor({ boardId, requestId, agencyName, customerEmail,
   };
 
   const createOrderFromAcceptedQuote = async () => {
-    if (!customerId) {
-      toast.error("Choose a customer profile before creating the order");
-      return;
-    }
     if (customerId.startsWith("local_")) {
       toast.error("This client is only saved in this browser. Refresh the customer list after the server connection is restored.");
       return;
     }
     setSaving(true);
     try {
-      const result = await quotationApi.convertToOrder(boardId, requestId, activeQuotation?._id || "", customerId);
-      await onClientAccepted?.(customerId, result.order._id);
+      const result = await quotationApi.convertToOrder(boardId, requestId, activeQuotation?._id || "", customerId || undefined);
+      const resolvedCustomerId = result.customerId || customerId;
+      await onClientAccepted?.(resolvedCustomerId, result.order._id);
       toast.success(result.duplicate ? `Opened existing sale ${result.order.orderNumber}.` : `Sale ${result.order.orderNumber} created.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not create order");
@@ -172,18 +169,18 @@ export function QuotationEditor({ boardId, requestId, agencyName, customerEmail,
       <div className="space-y-3 bg-slate-50/70 p-5">
         <div className="text-xs font-medium text-slate-600">
           <div className="flex items-center justify-between">
-            <label htmlFor={`customer-${requestId}`}>Link saved client to this sale</label>
+            <label htmlFor={`customer-${requestId}`}>Client profile for this sale</label>
             <button type="button" onClick={() => void loadCustomers()} disabled={customersLoading || saving} className="inline-flex items-center gap-1 rounded px-2 py-1 text-slate-500 hover:bg-slate-100 disabled:opacity-50" title="Refresh customers">
               {customersLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
               Refresh
             </button>
           </div>
           <select id={`customer-${requestId}`} value={customerId} onFocus={() => void loadCustomers()} onChange={(event) => setCustomerId(event.target.value)} disabled={customersLoading || saving} className="mt-1.5 h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800">
-            <option value="">{customersLoading ? "Loading customers..." : "Choose a customer for this sale"}</option>
+            <option value="">{customersLoading ? "Loading customers..." : "Automatic — built from the case name and phone"}</option>
             {customers.map((customer) => <option key={customer._id} value={customer._id}>{customer.customerName || customer.agencyName}{customer.phone ? ` · ${customer.phone}` : ""}{customer._id.startsWith("local_") ? " · browser only" : ""}</option>)}
           </select>
           {selectedCustomer && <span className="mt-1 block font-normal text-slate-500">Linked: {selectedCustomer.customerName || selectedCustomer.agencyName}{selectedCustomer.phone ? ` · ${selectedCustomer.phone}` : ""}. This uses the saved client record; enter their contact details once in Booking Details.</span>}
-          {!customersLoading && customers.length === 0 && <span className="mt-1 block font-normal text-amber-700">No clients found for this account. Refresh or check the Customers page account.</span>}
+          {!customersLoading && customers.length === 0 && <span className="mt-1 block font-normal text-slate-500">No client profiles yet. The client is created automatically from the case name and phone when you create the sale.</span>}
           {!customersLoading && customers.some((customer) => customer._id.startsWith("local_")) && <span className="mt-1 block font-normal text-amber-700">A client marked “browser only” could not sync to the server and cannot be used for a sale yet.</span>}
         </div>
         {lines.map((line, index) => (
@@ -222,9 +219,9 @@ export function QuotationEditor({ boardId, requestId, agencyName, customerEmail,
           {editing && <Button type="button" size="sm" disabled={saving} onClick={saveVersion}>{saving ? "Saving..." : activeQuotation ? "Save draft" : "Save quotation"}</Button>}
           {activeQuotation?.status === "Draft" && <Button type="button" size="sm" variant="outline" disabled={saving} onClick={() => void updateStatus("Sent")}>Mark sent</Button>}
           {activeQuotation?.status === "Sent" && <Button type="button" size="sm" disabled={saving} onClick={() => void updateStatus("Accepted")}>Client confirmed</Button>}
-          {activeQuotation?.status === "Accepted" && <Button type="button" size="sm" disabled={saving || customersLoading || !customerId} onClick={() => void createOrderFromAcceptedQuote()}>{saving ? "Creating sale..." : "Create sale"}</Button>}
+          {activeQuotation?.status === "Accepted" && <Button type="button" size="sm" disabled={saving || customersLoading} onClick={() => void createOrderFromAcceptedQuote()}>{saving ? "Creating sale..." : "Create sale"}</Button>}
         </div>
-        {activeQuotation?.status === "Accepted" && <div className="text-right text-xs text-slate-500">This creates the sale. Payment and supplier invoice details must be completed in Orders before the accounting handoff.</div>}
+        {activeQuotation?.status === "Accepted" && <div className="text-right text-xs text-slate-500">This creates the sale. If no client profile is chosen, one is created from the case name and phone (an existing profile with the same number is reused). Payment and supplier invoice details are completed in Orders.</div>}
       </div>
     </section>
   );

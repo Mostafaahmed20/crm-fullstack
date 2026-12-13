@@ -13,6 +13,7 @@ import {
   customerApi,
 } from "@/lib/api";
 import { getAppSettings } from "@/lib/appSettings";
+import { countryFromPhone, dialCodeFromPhone } from "@/lib/phone";
 import { useAuth } from "@/contexts/AuthContext";
 import { Building2, Loader2, Plus, Search, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -90,6 +91,7 @@ export default function CustomersWorkspace() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
   const [contactDraft, setContactDraft] = useState<ContactDraft>(EMPTY_CONTACT_DRAFT);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const isAdminUser = String((user as any)?.role || "").toLowerCase() === "admin";
   const customerRules = getAppSettings().customerRules;
@@ -136,6 +138,14 @@ export default function CustomersWorkspace() {
     setForm(EMPTY_FORM);
     setEditingCustomerId(null);
     setContactDraft(EMPTY_CONTACT_DRAFT);
+    setDetailsOpen(false);
+  };
+
+  const derivedCountry = countryFromPhone(form.phone);
+
+  const handlePhoneChange = (value: string) => {
+    const nextCountry = countryFromPhone(value);
+    setForm((prev) => ({ ...prev, phone: value, country: nextCountry || prev.country }));
   };
 
   const validateAndMaybeWarnDuplicate = () => {
@@ -144,7 +154,7 @@ export default function CustomersWorkspace() {
     const duplicate = customers.find((c) => {
       if (editingCustomerId && c._id === editingCustomerId) return false;
       const sameAgency = c.agencyName.trim().toLowerCase() === agencyKey;
-      const sameEmail = emailKey ? c.email.trim().toLowerCase() === emailKey : false;
+      const sameEmail = emailKey ? String(c.email || "").trim().toLowerCase() === emailKey : false;
       return sameAgency || sameEmail;
     });
     if (!duplicate) return true;
@@ -162,19 +172,11 @@ export default function CustomersWorkspace() {
     e.preventDefault();
 
     if (!form.agencyName.trim()) {
-      toast.error("Agency name is required");
+      toast.error("Client name is required");
       return;
     }
-    if (customerRules.requireLocation && !form.location.trim()) {
-      toast.error("Location is required");
-      return;
-    }
-    if (customerRules.requireEmail && !form.email.trim()) {
-      toast.error("Email is required");
-      return;
-    }
-    if (customerRules.requireDecisionRole && !form.decisionRole.trim()) {
-      toast.error("Decision role is required");
+    if (!form.phone.trim()) {
+      toast.error("Mobile number is required");
       return;
     }
     if (!validateAndMaybeWarnDuplicate()) return;
@@ -187,7 +189,7 @@ export default function CustomersWorkspace() {
     const payload = {
       agencyName: form.agencyName,
       phone: form.phone,
-      country: form.country,
+      country: form.country || derivedCountry,
       language: form.language,
       bookingValue: form.bookingValue,
       location: form.location,
@@ -315,51 +317,70 @@ export default function CustomersWorkspace() {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-500 mb-2">Client name</label>
-                <Input value={form.agencyName} onChange={(e) => setForm((p) => ({ ...p, agencyName: e.target.value }))} />
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-2">Phone number</label>
-                  <Input type="tel" placeholder="+966 53 300 2349" value={form.phone} onChange={(e) => setForm((p) => ({ ...p, phone: e.target.value }))} />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-2">Country</label>
-                  <Input placeholder="Saudi Arabia" value={form.country} onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))} />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-2">Language</label>
-                  <Input placeholder="Arabic" value={form.language} onChange={(e) => setForm((p) => ({ ...p, language: e.target.value }))} />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-2">Booking value</label>
-                  <Input placeholder="Value in SAR" value={form.bookingValue} onChange={(e) => setForm((p) => ({ ...p, bookingValue: e.target.value }))} />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-2">Location</label>
-                  <Input value={form.location} onChange={(e) => setForm((p) => ({ ...p, location: e.target.value }))} />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-500 mb-2">Agency email</label>
-                  <Input type="email" value={form.email} onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} />
-                </div>
+                <Input value={form.agencyName} onChange={(e) => setForm((p) => ({ ...p, agencyName: e.target.value }))} placeholder="Name as it appears on the case" required />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-2">Primary decision role</label>
-                <select
-                  value={form.decisionRole}
-                  onChange={(e) => setForm((p) => ({ ...p, decisionRole: e.target.value as CustomerDecisionRole }))}
-                  className="w-full h-10 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm"
-                >
-                  {ROLE_OPTIONS.map((role) => (
-                    <option key={role} value={role}>{role}</option>
-                  ))}
-                </select>
+                <label className="block text-xs font-semibold text-slate-500 mb-2">Mobile number</label>
+                <Input type="tel" placeholder="+966 53 300 2349" value={form.phone} onChange={(e) => handlePhoneChange(e.target.value)} required />
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                  {derivedCountry ? (
+                    <span>Country: <span className="font-medium text-slate-700 dark:text-slate-200">{derivedCountry}</span> (from +{dialCodeFromPhone(form.phone)})</span>
+                  ) : (
+                    <span>Add the country code (e.g. +966) and the country fills in automatically.</span>
+                  )}
+                  {!detailsOpen && (
+                    <button type="button" onClick={() => setDetailsOpen(true)} className="text-[#2063E9] hover:underline">
+                      Add more details
+                    </button>
+                  )}
+                </div>
               </div>
+
+              <details
+                open={detailsOpen}
+                onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+                className="rounded-xl border border-slate-200 dark:border-slate-700 p-3"
+              >
+                <summary className="cursor-pointer text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  Additional details
+                </summary>
+
+                <div className="mt-4 space-y-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-500 mb-2">Country</label>
+                      <Input placeholder="Filled from the phone code" value={form.country} onChange={(e) => setForm((p) => ({ ...p, country: e.target.value }))} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-500 mb-2">Language</label>
+                      <Input placeholder="Arabic" value={form.language} onChange={(e) => setForm((p) => ({ ...p, language: e.target.value }))} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-500 mb-2">Booking value</label>
+                      <Input placeholder="Value in SAR" value={form.bookingValue} onChange={(e) => setForm((p) => ({ ...p, bookingValue: e.target.value }))} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-500 mb-2">Location</label>
+                      <Input value={form.location} onChange={(e) => setForm((p) => ({ ...p, location: e.target.value }))} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-500 mb-2">Agency email</label>
+                      <Input type="email" value={form.email} onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-500 mb-2">Primary decision role</label>
+                      <select
+                        value={form.decisionRole}
+                        onChange={(e) => setForm((p) => ({ ...p, decisionRole: e.target.value as CustomerDecisionRole }))}
+                        className="w-full h-10 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 text-sm"
+                      >
+                        {ROLE_OPTIONS.map((role) => (
+                          <option key={role} value={role}>{role}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-500 mb-2">Customer tags</label>
@@ -448,6 +469,8 @@ export default function CustomersWorkspace() {
                   className="min-h-24"
                 />
               </div>
+                </div>
+              </details>
 
               <div className="flex gap-2">
                 <Button type="submit" className="flex-1" disabled={isSaving}>

@@ -56,6 +56,7 @@ export type CustomerHistoryEvent = {
 export type CustomerProfile = {
   _id: string;
   agencyName: string;
+  customerName?: string;
   phone?: string;
   country?: string;
   language?: string;
@@ -227,7 +228,7 @@ async function tryCustomerApi<T>(request: () => Promise<Response>, fallback: () 
 }
 
 export const customerApi = {
-  getAll: async () => {
+  getAll: async (_boardId?: string) => {
     return tryCustomerApi<CustomerProfile[]>(
       () =>
         fetch(`${API_URL}/api/customers`, {
@@ -1725,6 +1726,7 @@ export type QuotationLine = {
   _id?: string;
   serviceType: "Flight" | "Hotel" | "Tour" | "Transfer" | "Other";
   description: string;
+  supplierName?: string;
   quantity: number;
   netRate: number;
   sellingRate: number;
@@ -1756,6 +1758,18 @@ export const quotationApi = {
       method: "PATCH", headers: getAuthHeaders(), body: JSON.stringify(data),
     });
     return handleResponse<Quotation>(response);
+  },
+  convertToOrder: async (boardId: string, cardId: string, quotationId: string, customerId?: string) => {
+    const response = await fetch(`${API_URL}/api/boards/${boardId}/requests/${cardId}/quotations/${quotationId}/convert-to-order`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+      body: JSON.stringify(customerId ? { customerId } : {}),
+    });
+    return handleResponse<{
+      order: { _id: string; orderNumber: string; customerId?: unknown };
+      duplicate: boolean;
+      customerId?: string;
+    }>(response);
   },
 };
 

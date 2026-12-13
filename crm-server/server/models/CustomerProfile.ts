@@ -53,26 +53,31 @@ const customerProfileSchema = new mongoose.Schema<ICustomerProfile>(
     bookingValue: { type: String, default: "", trim: true },
     location: {
       type: String,
-      required: true,
+      default: "",
       trim: true,
     },
     email: {
       type: String,
-      required: true,
+      default: "",
       trim: true,
       lowercase: true,
     },
     decisionRole: {
       type: String,
       enum: CUSTOMER_DECISION_ROLES,
-      required: true,
+      default: "Decision Maker",
     },
   },
   { timestamps: true }
 );
 
 customerProfileSchema.index({ owner: 1, createdAt: -1 });
-customerProfileSchema.index({ owner: 1, email: 1 }, { unique: true });
+// A client profile can be created from just a name and a phone number, so an empty email
+// must not collide with another empty email. Only real addresses are unique per owner.
+customerProfileSchema.index(
+  { owner: 1, email: 1 },
+  { unique: true, partialFilterExpression: { email: { $gt: "" } } }
+);
 customerProfileSchema.index({ owner: 1, agencyName: 1 }, { unique: true });
 
 export const CustomerProfile = mongoose.model<ICustomerProfile>(

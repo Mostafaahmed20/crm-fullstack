@@ -101,17 +101,12 @@ router.post("/", async (req: AuthRequest, res: Response) => {
     if (!displayName) {
       return res.status(400).json({ message: "customerName is required" });
     }
-    if (!location?.trim()) {
-      return res.status(400).json({ message: "location is required" });
-    }
-    if (!email?.trim()) {
-      return res.status(400).json({ message: "email is required" });
-    }
-    if (!decisionRole?.trim()) {
-      return res.status(400).json({ message: "decisionRole is required" });
-    }
 
-    if (!CUSTOMER_DECISION_ROLES.includes(decisionRole as any)) {
+    const normalizedLocation = String(location || "").trim();
+    const normalizedEmail = String(email || "").trim().toLowerCase();
+    const normalizedDecisionRole = String(decisionRole || "").trim() || "Decision Maker";
+
+    if (!CUSTOMER_DECISION_ROLES.includes(normalizedDecisionRole as any)) {
       return res.status(400).json({
         message: "Invalid decisionRole",
         allowedValues: CUSTOMER_DECISION_ROLES,
@@ -119,7 +114,6 @@ router.post("/", async (req: AuthRequest, res: Response) => {
     }
 
     const normalizedAgencyName = displayName;
-    const normalizedEmail = email.trim().toLowerCase();
 
     const duplicate = await findDuplicateCustomer({
       owner: req.userId!,
@@ -138,9 +132,9 @@ router.post("/", async (req: AuthRequest, res: Response) => {
       country: String(country || "").trim(),
       language: String(language || "").trim(),
       bookingValue: String(bookingValue || "").trim(),
-      location: location.trim(),
+      location: normalizedLocation,
       email: normalizedEmail,
-      decisionRole,
+      decisionRole: normalizedDecisionRole as any,
     });
 
     await customer.save();
@@ -149,7 +143,9 @@ router.post("/", async (req: AuthRequest, res: Response) => {
     if (error?.code === 11000) {
       const key = Object.keys(error?.keyPattern || {})[0];
       if (key === "email") {
-        return res.status(409).json({ message: "Email already exists" });
+        return res.status(409).json({
+          message: String(req.body?.email || "").trim() ? "Email already exists" : "A client with this name already exists",
+        });
       }
       if (key === "agencyName") {
         return res.status(409).json({ message: "Agency name already exists" });

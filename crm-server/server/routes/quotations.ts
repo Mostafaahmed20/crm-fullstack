@@ -8,6 +8,7 @@ import { CustomerProfile } from "../models/CustomerProfile.js";
 import { Order, calculateOrderSupplierCost } from "../models/Order.js";
 import { OrderFulfillment } from "../models/OrderFulfillment.js";
 import { OrderTraveler } from "../models/OrderTraveler.js";
+import { ensureCustomerProfileForCard } from "../lib/customerProfile.js";
 import { nextOrderNumber, nextReservationReference } from "../models/Counter.js";
 
 const router = Router({ mergeParams: true });
@@ -66,6 +67,15 @@ router.post("/:cardId/quotations", requireWorkflowRole("sales"), async (req: Boa
     notes: String(req.body.notes || ""),
     createdBy: req.userId,
   });
+
+  // Quoting a request is the moment the client becomes real: create or reuse their profile
+  // from the card's name and phone so nobody has to retype it later.
+  try {
+    await ensureCustomerProfileForCard(card, String(req.userId));
+  } catch (error) {
+    req.log?.error({ err: error }, "Failed to ensure a client profile while quoting");
+  }
+
   res.status(201).json(quotation);
 });
 
@@ -126,9 +136,17 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
     return res.status(409).json({ message: "Only an accepted quotation can be converted to a sale" });
   }
 
-  const customerId = String(req.body?.customerId || "");
-  const customer = await CustomerProfile.findById(customerId);
-  if (!customer) return res.status(404).json({ message: "Customer profile not found" });
+  const requestedCustomerId = String(req.body?.customerId || "");
+  let customer = requestedCustomerId ? await CustomerProfile.findById(requestedCustomerId) : null;
+  if (requestedCustomerId && !customer) {
+    return res.status(404).json({ message: "Customer profile not found" });
+  }
+  if (!customer) {
+    customer = await ensureCustomerProfileForCard(card, String(req.userId));
+  }
+  if (!customer) {
+    return res.status(400).json({ message: "Could not resolve a client profile for this sale" });
+  }
 
   const existingOrder = await Order.findOne({ sourceCardId: card._id });
   if (existingOrder) {
@@ -136,7 +154,7 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
       return res.status(409).json({ message: "This travel request has already been converted to a sale" });
     }
     await ensureSupplierBookingRows(existingOrder, card);
-    return res.json({ order: existingOrder, duplicate: true });
+    return res.json({ order: existingOrder, duplicate: true, customerId: String(existingOrder.customerId) });
   }
 
   const list = card.list as any;
@@ -191,7 +209,7 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
       req.log?.error({ err: error }, "Failed to write quotation conversion audit event");
     }
 
-    return res.status(201).json({ order, duplicate: false });
+    return res.status(201).json({ order, duplicate: false, customerId: String(customer._id) });
   } catch (error: any) {
     if (error?.code === 11000) {
       const duplicateOrder = await Order.findOne({ sourceCardId: card._id });
