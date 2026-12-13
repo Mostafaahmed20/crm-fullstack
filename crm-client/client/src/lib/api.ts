@@ -2192,6 +2192,8 @@ export type CardUpdateData = {
   members?: string[];
   slaType?: string;
   pinned?: boolean;
+  salesStage?: "New" | "Contacted" | "Qualified" | "Quoted" | "Follow-up" | "Won" | "Lost";
+  accountingStatus?: string;
 };
 
 export type List = {
