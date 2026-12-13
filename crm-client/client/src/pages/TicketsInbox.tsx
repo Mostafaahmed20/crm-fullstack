@@ -20,6 +20,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { isGlobalAdmin } from "@/lib/authz";
 import { parseLeadMessage } from "@/lib/leadParser";
+import { callLink, cardCustomerName, cardDisplayTitle, whatsappLink } from "@/lib/cardTitle";
 import {
   ArrowUpDown,
   CheckCircle2,
@@ -243,7 +244,7 @@ export default function TicketsInbox() {
 
   const statuses = useMemo(() => {
     const map = new Map<string, string>();
-    tickets.forEach((ticket) => map.set(ticket.card.status || "Requested", ticket.card.status || "Requested"));
+    tickets.forEach((ticket) => map.set(ticket.card.salesStage || "New", ticket.card.salesStage || "New"));
     return Array.from(map.values()).sort();
   }, [tickets]);
 
@@ -274,7 +275,7 @@ export default function TicketsInbox() {
         : true;
 
       const matchesBoard = boardFilter === "all" || ticket.board._id === boardFilter;
-      const matchesStatus = statusFilter === "all" || (ticket.card.status || "Requested") === statusFilter;
+      const matchesStatus = statusFilter === "all" || (ticket.card.salesStage || "New") === statusFilter;
       const matchesAssignee =
         assigneeFilter === "all" ||
         ticket.card.agent?._id === user?._id ||
@@ -289,7 +290,7 @@ export default function TicketsInbox() {
         }
         if (pipelineView === "leads") return LEAD_STAGES.has(sales) && sales !== "Won" && sales !== "Lost" && !ACCOUNTING_READY.has(accounting);
         if (pipelineView === "working") return WORKING_STAGES.has(sales) || (!LEAD_STAGES.has(sales) && sales !== "Won" && sales !== "Lost" && !ACCOUNTING_READY.has(accounting));
-        if (pipelineView === "won") return sales === "Won" || ticket.card.status === "Closed" || ticket.card.status === "Completed";
+        if (pipelineView === "won") return sales === "Won";
         return ACCOUNTING_READY.has(accounting) || sales === "Won";
       })();
 
@@ -432,13 +433,11 @@ export default function TicketsInbox() {
     }
 
     const parsed = parseLeadMessage(raw);
-    const requestLine = parsed.request.split("\n").map((line) => line.trim()).find(Boolean) || "";
-    const title = (requestLine || parsed.name).slice(0, 90);
 
     setQuickAddSaving(true);
     try {
       await cardApi.create(boardId, listId, {
-        title,
+        title: parsed.name,
         description: parsed.request,
         agencyName: parsed.name,
         customerPhone: parsed.phone,
@@ -598,23 +597,6 @@ export default function TicketsInbox() {
       toast.success("Agent assigned");
     } catch {
       toast.error("Failed to assign agent");
-    }
-  };
-
-  const handleCloseTicket = async (ticket: TicketItem) => {
-    if (!canManageTicket(ticket)) {
-      toast.error("You do not have permission on this board");
-      return;
-    }
-    try {
-      const updated = await cardApi.update(ticket.board._id, ticket.list._id, ticket.card._id, {
-        status: "Closed",
-        dueComplete: true,
-      }) as Card;
-      replaceLocalCard(ticket.card._id, updated);
-      toast.success("Case closed");
-    } catch {
-      toast.error("Failed to close case");
     }
   };
 
@@ -838,7 +820,7 @@ export default function TicketsInbox() {
                 ))}
               </select>
               <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-10 rounded-2xl border border-[#D9E5F4] bg-white px-3 text-sm text-[#486581]">
-                <option value="all">All status</option>
+                <option value="all">All stages</option>
                 {statuses.map((status) => (
                   <option key={status} value={status}>{status}</option>
                 ))}
@@ -943,8 +925,8 @@ export default function TicketsInbox() {
                       <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setSelectedTicketId(ticket.card._id)}>
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="truncate text-sm text-[#486581]">{formatRequesterName(ticket.card.requester)}</div>
-                            <div className="mt-1 line-clamp-1 text-2xl font-semibold leading-none text-[#102A43]">{ticket.card.title}</div>
+                            <div className="truncate text-sm font-medium text-[#2063E9]">{cardCustomerName(ticket.card) || formatRequesterName(ticket.card.requester)}</div>
+                            <div className="mt-1 line-clamp-2 text-base font-semibold leading-snug text-[#102A43]">{cardDisplayTitle(ticket.card)}</div>
                           </div>
                           <div className="shrink-0 text-xs text-[#6B7C93]">{formatAge((ticket.card as any).createdAt)}</div>
                         </div>
@@ -957,6 +939,27 @@ export default function TicketsInbox() {
                         </div>
                       </button>
                     </div>
+                    {ticket.card.customerPhone ? (
+                      <div className="ml-7 mt-1 flex flex-wrap items-center gap-2 text-[11px] text-[#486581]">
+                        <span dir="ltr" className="font-medium text-[#102A43]">{ticket.card.customerPhone}</span>
+                        <a
+                          href={whatsappLink(ticket.card.customerPhone)}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(event) => event.stopPropagation()}
+                          className="rounded-full border border-[#D9E5F4] bg-white px-2 py-0.5 font-medium text-[#0F8A5F] hover:bg-[#F0FDF4]"
+                        >
+                          WhatsApp
+                        </a>
+                        <a
+                          href={callLink(ticket.card.customerPhone)}
+                          onClick={(event) => event.stopPropagation()}
+                          className="rounded-full border border-[#D9E5F4] bg-white px-2 py-0.5 font-medium text-[#2063E9] hover:bg-[#F6FAFF]"
+                        >
+                          Call
+                        </a>
+                      </div>
+                    ) : null}
                     {orderSummary ? (
                       <div className="ml-7 mt-2 rounded-xl border border-[#D9E5F4] bg-[#F8FBFF] px-3 py-2 text-[11px] text-[#486581]">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -1000,7 +1003,6 @@ export default function TicketsInbox() {
                       <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => setComposerMode("note")}><Reply className="mr-1 h-4 w-4" />Add note</Button>
                       <Button size="sm" className="rounded-2xl bg-[#17B897] text-white hover:bg-[#12967C]" onClick={() => handleCloseSale(selectedTicket)}>Close sale</Button>
                       <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => handleSendToAccounting(selectedTicket)}>Send to accounting</Button>
-                      <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => handleCloseTicket(selectedTicket)}><CheckCircle2 className="mr-1 h-4 w-4" />Close case</Button>
                     </div>
                     <div className="flex items-center gap-2">
                       <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => setLocation(`/board/${selectedTicket.board._id}?card=${selectedTicket.card._id}`)}><ExternalLink className="mr-1 h-4 w-4" />Pipeline</Button>
@@ -1013,16 +1015,26 @@ export default function TicketsInbox() {
                   <section className="min-w-0 flex-1 overflow-y-auto px-6 py-6">
                     <div className="flex items-start justify-between gap-6">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#5D748A] text-white"><Mail className="h-5 w-5" /></div>
-                          <h1 className="text-[38px] font-semibold tracking-tight text-[#102A43]">{selectedTicket.card.title}</h1>
+                        <div className="flex items-start gap-3">
+                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#5D748A] text-white"><Mail className="h-5 w-5" /></div>
+                          <div className="min-w-0">
+                            <h1 className="text-xl font-semibold leading-snug tracking-tight text-[#102A43]">{cardDisplayTitle(selectedTicket.card)}</h1>
+                            <div className="mt-1 text-sm text-[#486581]">{cardCustomerName(selectedTicket.card) || formatRequesterName(selectedTicket.card.requester)}</div>
+                          </div>
                         </div>
-                        <div className="mt-4 flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-[#DDF7EA] px-3 py-1 text-xs font-semibold text-[#0F8A5F]">{selectedTicket.card.status || "Requested"}</span>
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <span className="rounded-full bg-[#DDF7EA] px-3 py-1 text-xs font-semibold text-[#0F8A5F]">{selectedTicket.card.salesStage || "New"}</span>
                           <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getPriorityPill(selectedTicket.card.priority)}`}>{selectedTicket.card.priority || "Medium"}</span>
+                          {selectedTicket.card.customerPhone ? (
+                            <>
+                              <span dir="ltr" className="rounded-full bg-[#F1F5F9] px-3 py-1 text-xs font-medium text-[#334155]">{selectedTicket.card.customerPhone}</span>
+                              <a href={whatsappLink(selectedTicket.card.customerPhone)} target="_blank" rel="noreferrer" className="rounded-full border border-[#D9E5F4] px-3 py-1 text-xs font-semibold text-[#0F8A5F] hover:bg-[#F0FDF4]">WhatsApp</a>
+                              <a href={callLink(selectedTicket.card.customerPhone)} className="rounded-full border border-[#D9E5F4] px-3 py-1 text-xs font-semibold text-[#2063E9] hover:bg-[#F6FAFF]">Call</a>
+                            </>
+                          ) : null}
                         </div>
                       </div>
-                      <div className="shrink-0 text-3xl font-medium text-[#102A43]">{isClosedStatus(selectedTicket.card.status) ? "Closed" : "Open"}</div>
+                      <div className="shrink-0 text-lg font-medium text-[#102A43]">{["Won", "Lost"].includes(String(selectedTicket.card.salesStage || "")) ? "Closed" : "Open"}</div>
                     </div>
 
                     <div className="mt-8 flex items-start gap-4">

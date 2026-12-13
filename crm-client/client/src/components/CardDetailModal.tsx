@@ -53,6 +53,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { callLink, cardDisplayTitle, whatsappLink } from "@/lib/cardTitle";
 import { QuotationEditor } from "./QuotationEditor";
 import { TravelServicesPanel } from "./TravelServicesPanel";
 
@@ -960,8 +961,8 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
   const headerBadges: Array<{ key: string; label: string; value: string; className: string }> = [
     {
       key: "status",
-      label: "Status",
-      value: ticketStatus || "Not set",
+      label: "Stage",
+      value: salesStage || "New",
       className: "border-[#CFE0FF] bg-[#EAF2FF] text-[#1E5ED8]",
     },
     {
@@ -1027,7 +1028,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       title: "Workflow",
       items: [
         { label: "Type", value: ticketType || "-" },
-        { label: "Status", value: ticketStatus || "-" },
+        { label: "Stage", value: salesStage || "-" },
         { label: "Priority", value: ticketPriority || "-" },
         { label: "Group", value: ticketGroup || "-" },
         { label: "Agent", value: assignedAgentName },
@@ -1118,12 +1119,22 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
                           )}
                           onClick={() => canEditCard(userRole) && setIsEditingTitle(true)}
                         >
-                          {title}
+                          {cardDisplayTitle(card as any)}
                         </h2>
                       )}
                       <p className="mt-1 text-sm text-[#5A7184]">
                         In list <span className="font-semibold text-[#14324B]">{listTitle}</span>
+                        {card?.title && cardDisplayTitle(card as any) !== card.title ? (
+                          <span className="text-[#829AB1]"> · request: {card.title}</span>
+                        ) : null}
                       </p>
+                      {card?.customerPhone ? (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                          <span dir="ltr" className="rounded-full bg-[#F1F5F9] px-3 py-1 font-medium text-[#334155]">{card.customerPhone}</span>
+                          <a href={whatsappLink(card.customerPhone)} target="_blank" rel="noreferrer" className="rounded-full border border-[#D9E5F4] bg-white px-3 py-1 font-semibold text-[#0F8A5F] hover:bg-[#F0FDF4]">WhatsApp</a>
+                          <a href={callLink(card.customerPhone)} className="rounded-full border border-[#D9E5F4] bg-white px-3 py-1 font-semibold text-[#2063E9] hover:bg-[#F6FAFF]">Call</a>
+                        </div>
+                      ) : null}
                     </div>
                   </div>
 
@@ -1486,9 +1497,9 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
                 </select>
               </div>
               <div>
-                <label className="text-xs font-semibold text-[#64748B]">Status</label>
-                <select value={ticketStatus} onChange={(e) => setTicketStatus(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                  {TRAVEL_TICKET_STATUSES.map((option) => (
+                <label className="text-xs font-semibold text-[#64748B]">Sales stage</label>
+                <select value={salesStage} onChange={(e) => setSalesStage(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                  {["New", "Contacted", "Qualified", "Quoted", "Follow-up", "Won", "Lost"].map((option) => (
                     <option key={option} value={option}>{option}</option>
                   ))}
                 </select>

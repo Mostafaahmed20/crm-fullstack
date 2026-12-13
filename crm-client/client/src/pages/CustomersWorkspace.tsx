@@ -483,9 +483,6 @@ export default function CustomersWorkspace() {
                 )}
               </div>
 
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Rules come from Settings {"->"} Customer Rules. Backend should enforce duplicates and permissions for real security.
-              </p>
             </form>
 
             <div className="hidden rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-sm">

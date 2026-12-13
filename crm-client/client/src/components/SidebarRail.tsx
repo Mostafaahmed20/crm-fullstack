@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
-import { canAccessAccounting, canAccessAnalytics, canManageGlobalUsers } from "@/lib/authz";
+import { canAccessAnalytics, canManageGlobalUsers } from "@/lib/authz";
 import { useLocation } from "wouter";
 import {
   BarChart3,
@@ -9,7 +9,6 @@ import {
   ClipboardList,
   Inbox,
   LayoutGrid,
-  Receipt,
   Search,
   Settings,
   Shield,
@@ -19,7 +18,6 @@ import {
 const primaryItems = [
   { id: "cases", icon: Inbox, label: "Cases", path: "/tickets" },
   { id: "pipeline", icon: LayoutGrid, label: "Pipeline", path: "/dashboard" },
-  { id: "accounting", icon: Receipt, label: "Accounting queue", path: "/orders?view=accounting", accountingOnly: true },
   { id: "customers", icon: Users, label: "Customers", path: "/workspace/customers" },
 ];
 
@@ -49,10 +47,7 @@ export default function SidebarRail() {
   const [location, setLocation] = useLocation();
   const { user } = useAuth();
 
-  const visiblePrimaryItems = primaryItems.filter((item) => {
-    if ("accountingOnly" in item && item.accountingOnly) return canAccessAccounting(user);
-    return true;
-  });
+  const visiblePrimaryItems = primaryItems;
 
   const visibleMoreItems = moreItems.filter((item) => {
     if (item.analyticsOnly) return canAccessAnalytics(user);
