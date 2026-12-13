@@ -1771,6 +1771,7 @@ export const quotationApi = {
       order: { _id: string; orderNumber: string; customerId?: unknown };
       duplicate: boolean;
       customerId?: string;
+      itemWarnings?: string[];
     }>(response);
   },
 };

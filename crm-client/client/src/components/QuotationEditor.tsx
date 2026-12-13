@@ -142,6 +142,9 @@ export function QuotationEditor({ boardId, requestId, agencyName, customerEmail,
       const resolvedCustomerId = result.customerId || customerId;
       await onClientAccepted?.(resolvedCustomerId, result.order._id);
       toast.success(result.duplicate ? `Opened existing sale ${result.order.orderNumber}.` : `Sale ${result.order.orderNumber} created.`);
+      for (const warning of result.itemWarnings || []) {
+        toast.warning(warning, { duration: 12000 });
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not create order");
     } finally {

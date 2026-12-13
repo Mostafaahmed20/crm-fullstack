@@ -10,24 +10,12 @@ import { OrderFulfillment } from "../models/OrderFulfillment.js";
 import { OrderTraveler } from "../models/OrderTraveler.js";
 import { ensureCustomerProfileForCard } from "../lib/customerProfile.js";
 import { TravelService } from "../models/TravelService.js";
+import { mergeQuotationAndServices } from "../lib/orderItemMerge.js";
 import { nextOrderNumber, nextReservationReference } from "../models/Counter.js";
 
 const router = Router({ mergeParams: true });
 router.use(authMiddleware, requireVerifiedEmail, boardAuth("guest"));
 
-const SERVICE_PRODUCT_TYPE: Record<string, "flight" | "hotel" | "package" | "transfer" | "insurance" | "activity" | "other"> = {
-  Flight: "flight",
-  Hotel: "hotel",
-  Transfer: "transfer",
-  Tour: "activity",
-  Activity: "activity",
-  Insurance: "insurance",
-  Transportation: "transfer",
-  Visa: "other",
-  Guide: "other",
-  Cruise: "other",
-  Other: "other",
-};
 
 async function getRequest(cardId: string, boardId: string) {
   const card = await Card.findById(cardId).populate("list", "board");
@@ -181,36 +169,30 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
     card.reservationRef = await nextReservationReference();
     await card.save();
   }
-  const quotationItems = quotation.lines.map((line) => ({
-    productType: ({ Flight: "flight", Hotel: "hotel", Tour: "activity", Transfer: "transfer", Other: "other" } as const)[line.serviceType],
-    description: line.description.trim() || line.serviceType,
-    quantity: Math.max(1, Number(line.quantity || 1)),
-    salePrice: Number(line.sellingRate || 0),
-    supplierCost: Number(line.netRate || 0),
-    estimatedSupplierCost: Number(line.netRate || 0),
-    status: "draft",
-    metadata: { supplierName: line.supplierName || "", quotationVersion: quotation.version },
-  }));
-
   // The sale is built from the accepted quote AND the services captured on the request.
-  // A service that is already priced in the quote (same title) is not counted twice.
+  // Matching is by product type and total amount (see lib/orderItemMerge.ts), so a service that
+  // is already priced in the quote is not billed twice.
   const travelServices = await TravelService.find({ card: card._id, status: { $ne: "Cancelled" } }).sort({ createdAt: 1 });
-  const quotedTitles = new Set(
-    quotation.lines.map((line) => String(line.description || "").trim().toLowerCase()).filter(Boolean)
+  const merged = mergeQuotationAndServices(
+    quotation.lines.map((line) => ({
+      serviceType: String(line.serviceType),
+      description: line.description,
+      quantity: Number(line.quantity || 1),
+      netRate: Number(line.netRate || 0),
+      sellingRate: Number(line.sellingRate || 0),
+      supplierName: line.supplierName,
+    })),
+    travelServices.map((service) => ({
+      type: String(service.type),
+      title: String(service.title || ""),
+      netCost: Number(service.netCost || 0),
+      sellingPrice: Number(service.sellingPrice || 0),
+      supplierName: service.supplierName,
+    })),
+    { quotationVersion: quotation.version, currency: quotation.currency }
   );
-  const serviceItems = travelServices
-    .filter((service) => !quotedTitles.has(String(service.title || "").trim().toLowerCase()))
-    .map((service) => ({
-      productType: SERVICE_PRODUCT_TYPE[String(service.type)] || "other",
-      description: service.title,
-      quantity: 1,
-      salePrice: Number(service.sellingPrice || 0),
-      supplierCost: Number(service.netCost || 0),
-      estimatedSupplierCost: Number(service.netCost || 0),
-      status: "draft",
-      metadata: { supplierName: service.supplierName || "", source: "travel_service" },
-    }));
-  const items = [...quotationItems, ...serviceItems];
+  const items = merged.items;
+  const itemWarnings = merged.warnings;
   const saleSubtotal = items.reduce((sum, item) => sum + item.salePrice * item.quantity, 0);
 
   try {
@@ -251,12 +233,12 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
       req.log?.error({ err: error }, "Failed to write quotation conversion audit event");
     }
 
-    return res.status(201).json({ order, duplicate: false, customerId: String(customer._id) });
+    return res.status(201).json({ order, duplicate: false, customerId: String(customer._id), itemWarnings });
   } catch (error: any) {
     if (error?.code === 11000) {
       const duplicateOrder = await Order.findOne({ sourceCardId: card._id });
       if (duplicateOrder && String(duplicateOrder.ownerId) === String(req.userId)) {
-        return res.json({ order: duplicateOrder, duplicate: true });
+        return res.json({ order: duplicateOrder, duplicate: true, itemWarnings: [] });
       }
       return res.status(409).json({ message: "This travel request has already been converted to a sale" });
     }
