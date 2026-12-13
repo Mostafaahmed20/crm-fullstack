@@ -1,11 +1,30 @@
 /**
- * One place for the things every API call needs: the base URL, the auth header,
- * and turning a failed response into an Error with the server's message.
+ * Shared HTTP plumbing for the domain API modules.
  *
- * New feature API modules import from here instead of repeating fetch plumbing.
+ * One place for the base URL, the auth header and the error shape, so a change to
+ * how we authenticate or report failures happens once instead of in every screen.
  */
 
 export const API_URL = import.meta.env.VITE_API_URL || "";
+export const IS_PROD = import.meta.env.PROD;
+
+export type BoardRole = "admin" | "member" | "observer" | "guest";
+
+export function getAuthHeaders(): HeadersInit {
+  const token = localStorage.getItem("token");
+  return {
+    "Content-Type": "application/json",
+    ...(token && { Authorization: `Bearer ${token}` }),
+  };
+}
+
+export async function handleResponse<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ message: "Request failed" }));
+    throw new Error(error.message || "Request failed");
+  }
+  return response.json();
+}
 
 export function authHeaders(extra: Record<string, string> = {}): Record<string, string> {
   const token = localStorage.getItem("token");
@@ -25,12 +44,6 @@ export class ApiError extends Error {
   }
 }
 
-export async function readErrorMessage(response: Response, fallback: string): Promise<string> {
-  const body = await response.json().catch(() => null);
-  const message = typeof body?.message === "string" ? body.message : "";
-  return message || fallback;
-}
-
 export async function requestJson<T>(path: string, init: RequestInit = {}, fallbackError = "Request failed"): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
@@ -40,7 +53,8 @@ export async function requestJson<T>(path: string, init: RequestInit = {}, fallb
     }),
   });
   if (!response.ok) {
-    throw new ApiError(await readErrorMessage(response, fallbackError), response.status);
+    const body = await response.json().catch(() => null);
+    throw new ApiError(typeof body?.message === "string" ? body.message : fallbackError, response.status);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;

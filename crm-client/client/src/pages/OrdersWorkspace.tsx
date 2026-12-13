@@ -4,6 +4,7 @@ import SidebarRail from "@/components/SidebarRail";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
+import { OrderAccountingPanel, type OrderAmendment } from "@/features/orders/OrderAccountingPanel";
 import { DirectoryUser, userDirectoryApi } from "@/lib/api";
 import { toast } from "sonner";
 
@@ -126,7 +127,6 @@ function paymentDateLabel(payment: Payment): string {
   return ` · ${new Date(value).toLocaleDateString()}`;
 }
 
-type Amendment = { _id: string; reason: string; status: "requested" | "approved" | "rejected" | "completed"; decisionNotes?: string; createdAt?: string };
 type ServiceDraft = { description: string; quantity: number; salePrice: number };
 
 type SupplierPayable = {
@@ -168,7 +168,7 @@ export default function OrdersWorkspace() {
   const [paymentType, setPaymentType] = useState<"deposit" | "balance" | "full" | "other">("deposit");
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [accountants, setAccountants] = useState<DirectoryUser[]>([]);
-  const [amendmentsByOrder, setAmendmentsByOrder] = useState<Record<string, Amendment[]>>({});
+  const [amendmentsByOrder, setAmendmentsByOrder] = useState<Record<string, OrderAmendment[]>>({});
   const [amendmentReasonDraft, setAmendmentReasonDraft] = useState("");
   const [serviceDrafts, setServiceDrafts] = useState<Record<string, ServiceDraft[]>>({});
   const [editingServices, setEditingServices] = useState<Record<string, boolean>>({});
@@ -829,7 +829,7 @@ export default function OrdersWorkspace() {
     } finally { setActionSaving(false); }
   };
 
-  const decideAmendment = async (order: Order, amendment: Amendment, decision: "approve" | "reject") => {
+  const decideAmendment = async (order: Order, amendment: OrderAmendment, decision: "approve" | "reject") => {
     try {
       setActionSaving(true);
       const response = await fetch(`${API_URL}/api/orders/${order._id}/amendments/${amendment._id}/decision`, { method: "POST", headers: orderHeaders(), body: JSON.stringify({ decision }) });
@@ -1455,79 +1455,19 @@ export default function OrdersWorkspace() {
                     })}</div>}
                   </div>
                 </div>
-                <div className="rounded-xl border border-slate-200 p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-sm font-semibold text-slate-800">Accounting handoff</div>
-                    <span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-medium text-slate-700">
-                      {{ not_ready: "Not ready", sent: "Sent", received: "Received", closed: "Closed" }[selectedOrder.accountingStatus || "not_ready"]}
-                    </span>
-                  </div>
-                  {selectedAmendments.some((amendment) => amendment.status === "approved") && selectedOrder.accountingStatus === "not_ready" && (
-                    <div className="mt-2 rounded-lg border border-indigo-100 bg-indigo-50 p-2 text-xs text-indigo-800">Accounting approved an amendment. Update the sale details, then complete the checklist and send it back to accounting.</div>
-                  )}
-                {accountingReadiness[selectedOrder._id]?.blockers.length ? (
-                    <>
-                      <ul className="mt-3 list-disc space-y-1 pl-5 text-xs text-amber-800">
-                        {accountingReadiness[selectedOrder._id].blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}
-                      </ul>
-                      {accountingReadiness[selectedOrder._id].blockers.some((blocker) => /supplier|invoice/i.test(blocker)) && (
-                        <Button type="button" size="sm" variant="outline" className="mt-3" disabled={actionSaving} onClick={() => void openSupplierDetails(selectedOrder)}>
-                          Complete supplier details
-                        </Button>
-                      )}
-                    </>
-                  ) : accountingReadiness[selectedOrder._id]?.ready ? (
-                    <div className="mt-2 text-xs text-emerald-700">The accounting checklist is complete.</div>
-                  ) : (
-                    <div className="mt-2 text-xs text-slate-500">Loading accounting checklist…</div>
-                  )}
-                  {(!selectedOrder.accountingStatus || selectedOrder.accountingStatus === "not_ready") && canWorkflow("sales") && (
-                    <Button type="button" size="sm" className="mt-3" disabled={actionSaving || !accountingReadiness[selectedOrder._id]?.ready} onClick={() => void advanceAccounting(selectedOrder, "handoff")}>
-                      Send to accounting
-                    </Button>
-                  )}
-                  {selectedOrder.accountingStatus === "sent" && canWorkflow("accounting") && (
-                    <div className="mt-3">
-                      <Button type="button" size="sm" disabled={actionSaving} onClick={() => void advanceAccounting(selectedOrder, "receive")}>Receive from sales</Button>
-                      <div className="mt-1 text-xs text-slate-500">The accounting reference is generated automatically (ACC-&lt;order number&gt;).</div>
-                    </div>
-                  )}
-                  {selectedOrder.accountingStatus === "received" && canWorkflow("accounting") && (
-                    <div className="mt-3">
-                      <Button type="button" size="sm" disabled={actionSaving} onClick={() => void advanceAccounting(selectedOrder, "close")}>Close sale</Button>
-                      {Number(selectedOrder.balance || 0) > 0.009 && (
-                        <div className="mt-1 text-xs text-amber-700">Settle the {selectedOrder.balance.toFixed(2)} {selectedOrder.currency} balance before closing.</div>
-                      )}
-                    </div>
-                  )}
-                  {selectedOrder.accountingReference && <div className="mt-2 text-xs text-slate-500">Reference: {selectedOrder.accountingReference}</div>}
-                </div>
-                {selectedOrder.accountingStatus === "closed" && (
-                  <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
-                    <div className="text-sm font-semibold text-slate-800">Amend a closed sale</div>
-                    <div className="mt-1 text-xs text-slate-600">Sales requests a reason; Accounting must approve before the order can be edited.</div>
-                    <div className="mt-3 space-y-2">
-                      {selectedAmendments.map((amendment) => (
-                        <div key={amendment._id} className="rounded-lg border border-amber-100 bg-white p-3 text-xs">
-                          <div className="font-medium text-slate-700">{amendment.status.replaceAll("_", " ")}: {amendment.reason}</div>
-                          {amendment.decisionNotes && <div className="mt-1 text-slate-500">{amendment.decisionNotes}</div>}
-                          {amendment.status === "requested" && canWorkflow("accounting") && (
-                            <div className="mt-2 flex gap-2">
-                              <Button size="sm" disabled={actionSaving} onClick={() => void decideAmendment(selectedOrder, amendment, "approve")}>Approve and reopen</Button>
-                              <Button size="sm" variant="outline" disabled={actionSaving} onClick={() => void decideAmendment(selectedOrder, amendment, "reject")}>Reject</Button>
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                      {canWorkflow("sales") && !selectedAmendments.some((amendment) => ["requested", "approved"].includes(amendment.status)) && (
-                        <div className="flex flex-wrap gap-2">
-                          <Input value={amendmentReasonDraft} onChange={(event) => setAmendmentReasonDraft(event.target.value)} placeholder="Why does this sale need a change?" className="h-9 min-w-0 flex-1" />
-                          <Button size="sm" disabled={actionSaving || amendmentReasonDraft.trim().length < 8} onClick={() => void requestAmendment(selectedOrder)}>Request amendment</Button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
+                <OrderAccountingPanel
+                  order={selectedOrder}
+                  readiness={accountingReadiness[selectedOrder._id]}
+                  amendments={selectedAmendments}
+                  canWorkflow={canWorkflow}
+                  actionSaving={actionSaving}
+                  amendmentReasonDraft={amendmentReasonDraft}
+                  setAmendmentReasonDraft={setAmendmentReasonDraft}
+                  onAdvance={(step) => void advanceAccounting(selectedOrder, step)}
+                  onOpenSupplierDetails={() => void openSupplierDetails(selectedOrder)}
+                  onRequestAmendment={() => void requestAmendment(selectedOrder)}
+                  onDecideAmendment={(amendment, action) => void decideAmendment(selectedOrder, amendment, action)}
+                />
                 <div className="rounded-xl border border-slate-200 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-sm font-semibold text-slate-800">Travelers on this sale</div>
