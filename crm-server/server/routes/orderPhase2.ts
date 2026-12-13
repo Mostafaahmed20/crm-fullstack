@@ -9,6 +9,7 @@ import { OrderPackage } from "../models/OrderPackage.js";
 import { Traveler } from "../models/Traveler.js";
 import { CustomerTraveler } from "../models/CustomerTraveler.js";
 import { Card } from "../models/Card.js";
+import { User } from "../models/User.js";
 import { writeAuditEvent } from "../lib/audit.js";
 import { AuthRequest, authMiddleware, requireVerifiedEmail, requireWorkflowRole, requireAnyWorkflowRole } from "../middleware/auth.js";
 import { isAccountingLocked } from "../lib/accountingReadiness.js";
@@ -76,6 +77,13 @@ router.post("/:orderId/payments", requireAnyWorkflowRole(["sales", "accounting"]
   const currency = String(req.body?.currency || order.currency || "USD").trim().toUpperCase();
   const paymentMethod = String(req.body?.paymentMethod || "manual").trim().toLowerCase();
   const paymentReference = String(req.body?.paymentReference || "").trim();
+  const paymentTypeRaw = String(req.body?.paymentType || "full").trim().toLowerCase();
+  if (!["deposit", "balance", "full", "other"].includes(paymentTypeRaw)) {
+    return res.status(400).json({ message: "Payment type must be deposit, balance, full or other" });
+  }
+  const paidAtRaw = String(req.body?.paidAt || "").trim();
+  const paidAt = paidAtRaw ? new Date(paidAtRaw) : null;
+  if (paidAt && Number.isNaN(paidAt.getTime())) return res.status(400).json({ message: "Payment date is not valid" });
   const idempotencyKey = String(req.body?.idempotencyKey || "").trim();
   const status = String(req.body?.status || "pending").toLowerCase();
   if (!idempotencyKey) return res.status(400).json({ message: "Payment idempotency key is required" });
@@ -101,6 +109,8 @@ router.post("/:orderId/payments", requireAnyWorkflowRole(["sales", "accounting"]
       orderId: order._id,
       paymentMethod,
       paymentReference,
+      paymentType: paymentTypeRaw as "deposit" | "balance" | "full" | "other",
+      ...(paidAt ? { paidAt } : {}),
       ...(paymentReference ? { dedupeReference: normalizedReference } : {}),
       idempotencyKey,
       amount,
@@ -143,8 +153,14 @@ router.post("/:orderId/payments/:paymentId/confirm-transfer", requireAnyWorkflow
   if (payment.currency !== String(order.currency || "").toUpperCase()) {
     return res.status(409).json({ message: "Payment currency must match the order currency before confirmation" });
   }
-  const confirmedBy = String(req.body?.accountantName || "").trim();
-  if (!confirmedBy) return res.status(400).json({ message: "Enter the accountant's name who confirmed the transfer on WhatsApp" });
+  const accountantId = String(req.body?.accountantId || "").trim();
+  let confirmedBy = String(req.body?.accountantName || "").trim();
+  if (accountantId) {
+    const accountant = await User.findById(accountantId).select("username email").lean();
+    if (!accountant) return res.status(400).json({ message: "Choose the accountant who confirmed the transfer" });
+    confirmedBy = String((accountant as any).username || (accountant as any).email || "");
+  }
+  if (!confirmedBy) return res.status(400).json({ message: "Choose the accountant who confirmed the transfer on WhatsApp" });
   if (payment.status === "posted" && payment.accountantConfirmation?.confirmedAt) {
     return res.json({ payment, duplicate: true });
   }

@@ -17,6 +17,8 @@ export interface IOrderPayment extends Document {
   orderId: mongoose.Types.ObjectId | string;
   paymentMethod?: string;
   paymentReference?: string;
+  /** Where the money sits in the sale: deposit, balance, full payment or other. */
+  paymentType?: "deposit" | "balance" | "full" | "other";
   idempotencyKey?: string;
   dedupeReference?: string;
   amount: number;
@@ -107,6 +109,7 @@ const orderPaymentSchema = new mongoose.Schema<IOrderPayment>(
     orderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order", required: true, index: true },
     paymentMethod: { type: String, default: "manual" },
     paymentReference: { type: String, default: "" },
+    paymentType: { type: String, enum: ["deposit", "balance", "full", "other"], default: "full" },
     idempotencyKey: { type: String, trim: true },
     dedupeReference: { type: String, lowercase: true, trim: true, select: false },
     amount: { type: Number, default: 0, min: 0 },

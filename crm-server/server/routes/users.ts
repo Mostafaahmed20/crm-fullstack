@@ -449,6 +449,24 @@ router.patch(
   }
 );
 
+// GET /api/users/directory - Teammates to pick from (for example the accountant who verified a payment)
+router.get(
+  "/directory",
+  authMiddleware,
+  requireVerifiedEmail,
+  async (_req: AuthRequest, res: Response) => {
+    try {
+      const users = await User.find({})
+        .select("_id username email role workflowRoles")
+        .sort({ username: 1 });
+      res.json({ users });
+    } catch (error) {
+      console.error("List user directory error:", error);
+      res.status(500).json({ message: "Server error" });
+    }
+  }
+);
+
 // GET /api/users/admin/users
 router.get(
   "/admin/users",

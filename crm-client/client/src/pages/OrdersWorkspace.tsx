@@ -4,6 +4,7 @@ import SidebarRail from "@/components/SidebarRail";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
+import { DirectoryUser, userDirectoryApi } from "@/lib/api";
 import { toast } from "sonner";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
@@ -111,11 +112,19 @@ type Payment = {
   currency: string;
   status: string;
   paymentMethod?: string;
+  paymentType?: "deposit" | "balance" | "full" | "other";
+  paidAt?: string;
   paymentReference?: string;
   accountantConfirmation?: { channel: "WhatsApp"; confirmedBy: string; confirmedAt: string; notes?: string };
   createdAt?: string;
   attachments?: Array<{ _id?: string; name: string; url: string; type?: string; size?: number; uploadedAt?: string }>;
 };
+
+function paymentDateLabel(payment: Payment): string {
+  const value = payment.paidAt || payment.createdAt;
+  if (!value) return "";
+  return ` · ${new Date(value).toLocaleDateString()}`;
+}
 
 type Amendment = { _id: string; reason: string; status: "requested" | "approved" | "rejected" | "completed"; decisionNotes?: string; createdAt?: string };
 type ServiceDraft = { description: string; quantity: number; salePrice: number };
@@ -155,7 +164,11 @@ export default function OrdersWorkspace() {
   const [paymentReference, setPaymentReference] = useState("");
   const [paymentFile, setPaymentFile] = useState<File | null>(null);
   const [paymentRequestKey, setPaymentRequestKey] = useState("");
-  const [paymentConfirmations, setPaymentConfirmations] = useState<Record<string, { accountantName: string; note: string }>>({});
+  const [paymentConfirmations, setPaymentConfirmations] = useState<Record<string, { accountantId: string; note: string }>>({});
+  const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
+  const [paymentType, setPaymentType] = useState<"deposit" | "balance" | "full" | "other">("deposit");
+  const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [accountants, setAccountants] = useState<DirectoryUser[]>([]);
   const [amendmentsByOrder, setAmendmentsByOrder] = useState<Record<string, Amendment[]>>({});
   const [amendmentReasonDraft, setAmendmentReasonDraft] = useState("");
   const [serviceDrafts, setServiceDrafts] = useState<Record<string, ServiceDraft[]>>({});
@@ -295,6 +308,21 @@ export default function OrdersWorkspace() {
   }, [location, isAuthenticated]);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    userDirectoryApi.list()
+      .then((users) => {
+        if (active) setAccountants(users);
+      })
+      .catch(() => {
+        if (active) setAccountants([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
+
+  useEffect(() => {
     if (isAuthenticated && activeView === "supplier-payables") {
       void loadSupplierPayables();
     }
@@ -372,7 +400,7 @@ export default function OrdersWorkspace() {
       const response = await fetch(`${API_URL}/api/orders/${selectedOrder._id}/payments`, {
         method: "POST",
         headers: orderHeaders(),
-        body: JSON.stringify({ amount: Number(paymentAmount), currency: selectedOrder.currency, status: "pending", paymentMethod: "manual", paymentReference: paymentReference.trim(), idempotencyKey }),
+        body: JSON.stringify({ amount: Number(paymentAmount), currency: selectedOrder.currency, status: "pending", paymentMethod, paymentType, paidAt: paymentDate || undefined, paymentReference: paymentReference.trim(), idempotencyKey }),
       });
       if (!response.ok) throw await getApiError(response, "Could not record payment");
       const result = await response.json().catch(() => ({}));
@@ -396,6 +424,8 @@ export default function OrdersWorkspace() {
       setPaymentAmount("");
       setPaymentReference("");
       setPaymentFile(null);
+      setPaymentType("deposit");
+      setPaymentDate(new Date().toISOString().slice(0, 10));
       setPaymentRequestKey("");
       await Promise.all([loadPayments(selectedOrder._id), loadOrders(), loadAccountingReadiness(selectedOrder._id)]);
       toast.success(result?.duplicate ? "Existing payment refreshed" : "Transfer recorded and waiting for accountant verification");
@@ -408,8 +438,8 @@ export default function OrdersWorkspace() {
 
   const confirmPaymentViaWhatsApp = async (paymentId: string) => {
     const confirmation = paymentConfirmations[paymentId];
-    if (!selectedOrder || !confirmation?.accountantName.trim()) {
-      toast.error("Enter the accountant's name who confirmed the transfer on WhatsApp");
+    if (!selectedOrder || !confirmation?.accountantId) {
+      toast.error("Choose the accountant who confirmed the transfer on WhatsApp");
       return;
     }
     try {
@@ -417,7 +447,7 @@ export default function OrdersWorkspace() {
       const response = await fetch(`${API_URL}/api/orders/${selectedOrder._id}/payments/${paymentId}/confirm-transfer`, {
         method: "POST",
         headers: orderHeaders(),
-        body: JSON.stringify({ accountantName: confirmation.accountantName.trim(), notes: confirmation.note.trim() }),
+        body: JSON.stringify({ accountantId: confirmation.accountantId, notes: confirmation.note.trim() }),
       });
       if (!response.ok) throw await getApiError(response, "Could not record transfer confirmation");
       await Promise.all([loadPayments(selectedOrder._id), loadOrders(), loadAccountingReadiness(selectedOrder._id)]);
@@ -1299,6 +1329,30 @@ export default function OrdersWorkspace() {
                 {canWorkflow("sales") || canWorkflow("accounting") ? <div className="space-y-2">
                   <div className="grid gap-2 sm:grid-cols-2">
                     <Input type="number" min="0.01" step="0.01" value={paymentAmount} onChange={(event) => { setPaymentAmount(event.target.value); setPaymentRequestKey(""); }} placeholder={`Amount in ${selectedOrder.currency}`} className="h-10 min-w-0" />
+                    <select
+                      value={paymentType}
+                      onChange={(event) => { setPaymentType(event.target.value as "deposit" | "balance" | "full" | "other"); setPaymentRequestKey(""); }}
+                      aria-label="Payment type"
+                      className="h-10 min-w-0 rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-700"
+                    >
+                      <option value="deposit">Deposit</option>
+                      <option value="balance">Balance</option>
+                      <option value="full">Full payment</option>
+                      <option value="other">Other</option>
+                    </select>
+                    <select
+                      value={paymentMethod}
+                      onChange={(event) => { setPaymentMethod(event.target.value); setPaymentRequestKey(""); }}
+                      aria-label="Payment method"
+                      className="h-10 min-w-0 rounded-md border border-slate-200 bg-white px-2 text-sm text-slate-700"
+                    >
+                      <option value="bank_transfer">Bank transfer</option>
+                      <option value="cash">Cash</option>
+                      <option value="card">Card</option>
+                      <option value="payment_link">Payment link</option>
+                      <option value="other">Other</option>
+                    </select>
+                    <Input type="date" value={paymentDate} onChange={(event) => { setPaymentDate(event.target.value); setPaymentRequestKey(""); }} aria-label="Payment date" className="h-10 min-w-0" />
                     <Input value={paymentReference} onChange={(event) => { setPaymentReference(event.target.value); setPaymentRequestKey(""); }} placeholder="Receipt/reference (optional)" className="h-10 min-w-0" />
                   </div>
                   <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -1374,20 +1428,30 @@ export default function OrdersWorkspace() {
                   <div className="mt-4 border-t border-slate-100 pt-3">
                     <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Payment history</div>
                     {selectedPayments.length === 0 ? <div className="text-xs text-slate-500">No payments recorded.</div> : <div className="space-y-2">{selectedPayments.map((payment) => {
-                      const confirmation = paymentConfirmations[payment._id] || { accountantName: "", note: "" };
+                      const confirmation = paymentConfirmations[payment._id] || { accountantId: "", note: "" };
                       const statusLabel = payment.status === "posted" ? "verified" : payment.status === "pending" ? "pending verification" : payment.status;
                       return <div key={payment._id} className="rounded-lg border border-slate-100 p-2 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-slate-500">{payment.paymentMethod || "Payment"}{payment.status ? ` · ${statusLabel}` : ""}{payment.paymentReference ? ` · ${payment.paymentReference}` : ""}{payment.createdAt ? ` · ${new Date(payment.createdAt).toLocaleDateString()}` : ""}</span>
+                          <span className="text-slate-500">{payment.paymentType ? `${payment.paymentType} · ` : ""}{payment.paymentMethod || "Payment"}{payment.status ? ` · ${statusLabel}` : ""}{payment.paymentReference ? ` · ${payment.paymentReference}` : ""}{paymentDateLabel(payment)}</span>
                           <span className={payment.status === "refunded" ? "font-medium text-red-600" : "font-medium text-emerald-700"}>{payment.status === "refunded" ? "-" : ""}{Number(payment.amount || 0).toFixed(2)} {payment.currency}</span>
                         </div>
                         {payment.accountantConfirmation?.confirmedAt && <div className="mt-1 text-emerald-700">Verified by {payment.accountantConfirmation.confirmedBy || "accounting"} · {new Date(payment.accountantConfirmation.confirmedAt).toLocaleString()}</div>}
                         {payment.attachments?.map((attachment, index) => <a key={attachment._id || `${payment._id}-${index}`} href={orderAttachmentUrl(attachment.url)} target="_blank" rel="noreferrer" className="mt-1 block text-blue-700 underline">Transfer proof: {attachment.name}</a>)}
                         {(canWorkflow("sales") || canWorkflow("accounting")) && <label className="mt-2 inline-flex cursor-pointer items-center rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">{payment.attachments?.length ? "Attach another proof" : "Attach transfer proof"}<input type="file" accept="image/*,.pdf" className="sr-only" disabled={actionSaving} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPaymentProof(payment._id, file); event.target.value = ""; }} /></label>}
                         {payment.status === "pending" && (canWorkflow("sales") || canWorkflow("accounting")) && <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                          <Input value={confirmation.accountantName} onChange={(event) => setPaymentConfirmations((current) => ({ ...current, [payment._id]: { ...confirmation, accountantName: event.target.value } }))} placeholder="Accountant name" aria-label="Accountant who verified this transfer" className="h-9" />
+                          <select
+                            value={confirmation.accountantId}
+                            onChange={(event) => setPaymentConfirmations((current) => ({ ...current, [payment._id]: { ...confirmation, accountantId: event.target.value } }))}
+                            aria-label="Accountant who verified this transfer"
+                            className="h-9 min-w-0 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                          >
+                            <option value="">{accountants.length ? "Who verified it?" : "No teammates found"}</option>
+                            {accountants.map((accountant) => (
+                              <option key={accountant._id} value={accountant._id}>{accountant.username || accountant.email}</option>
+                            ))}
+                          </select>
                           <Input value={confirmation.note} onChange={(event) => setPaymentConfirmations((current) => ({ ...current, [payment._id]: { ...confirmation, note: event.target.value } }))} placeholder="Note (optional)" aria-label="Verification note" className="h-9" />
-                          <Button type="button" size="sm" variant="outline" className="h-9" disabled={actionSaving || !confirmation.accountantName.trim()} onClick={() => void confirmPaymentViaWhatsApp(payment._id)}>Verify transfer</Button>
+                          <Button type="button" size="sm" variant="outline" className="h-9" disabled={actionSaving || !confirmation.accountantId} onClick={() => void confirmPaymentViaWhatsApp(payment._id)}>Verify transfer</Button>
                         </div>}
                       </div>;
                     })}</div>}

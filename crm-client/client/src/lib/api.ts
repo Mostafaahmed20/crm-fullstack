@@ -1836,6 +1836,23 @@ export const orderApi = {
   },
 };
 
+// Teammates directory (used to pick the accountant who verified a transfer)
+export type DirectoryUser = {
+  _id: string;
+  username: string;
+  email: string;
+  role?: string;
+  workflowRoles?: Array<"sales" | "operations" | "accounting">;
+};
+
+export const userDirectoryApi = {
+  list: async () => {
+    const response = await fetch(`${API_URL}/api/users/directory`, { headers: getAuthHeaders() });
+    const data = await handleResponse<{ users: DirectoryUser[] }>(response);
+    return data.users || [];
+  },
+};
+
 // Reservation lookup API
 export interface ReservationLookupLead {
   _id: string;
