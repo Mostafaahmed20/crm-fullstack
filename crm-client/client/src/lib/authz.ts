@@ -14,3 +14,13 @@ export function canManageGlobalUsers(user: UserLike): boolean {
 export function canAccessAnalytics(user: UserLike): boolean {
   return isGlobalAdmin(user) && Boolean(user?.canViewAllAnalytics);
 }
+
+type WorkflowUserLike = {
+  role?: string | null;
+  workflowRoles?: Array<"sales" | "operations" | "accounting">;
+} | null | undefined;
+
+export function canAccessAccounting(user: WorkflowUserLike): boolean {
+  if (isGlobalAdmin(user)) return true;
+  return Boolean(user?.workflowRoles?.includes("accounting"));
+}

@@ -36,3 +36,25 @@ export async function nextReservationReference(): Promise<string> {
   if (!counter) throw new Error("Unable to allocate reservation reference");
   return String(counter.sequence);
 }
+
+/** Generates a sequential, human-readable order number such as ORD-2026-000123. */
+export async function nextOrderNumber(): Promise<string> {
+  try {
+    await Counter.updateOne(
+      { _id: "order" },
+      { $setOnInsert: { sequence: 0 } },
+      { upsert: true }
+    );
+  } catch (error: any) {
+    // Another request may initialize the counter concurrently; continue to its atomic increment.
+    if (error?.code !== 11000) throw error;
+  }
+
+  const counter = await Counter.findOneAndUpdate(
+    { _id: "order" },
+    { $inc: { sequence: 1 } },
+    { new: true }
+  );
+  if (!counter) throw new Error("Unable to allocate order number");
+  return `ORD-${new Date().getUTCFullYear()}-${String(counter.sequence).padStart(6, "0")}`;
+}

@@ -8,7 +8,7 @@ import { CustomerProfile } from "../models/CustomerProfile.js";
 import { Order, calculateOrderSupplierCost } from "../models/Order.js";
 import { OrderFulfillment } from "../models/OrderFulfillment.js";
 import { OrderTraveler } from "../models/OrderTraveler.js";
-import { nextReservationReference } from "../models/Counter.js";
+import { nextOrderNumber, nextReservationReference } from "../models/Counter.js";
 
 const router = Router({ mergeParams: true });
 router.use(authMiddleware, requireVerifiedEmail, boardAuth("guest"));
@@ -158,7 +158,7 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
 
   try {
     const order = await Order.create({
-      orderNumber: `ORD-${Date.now()}`,
+      orderNumber: await nextOrderNumber(),
       reservationRef: card.reservationRef,
       customerId: customer._id,
       ownerId: req.userId,

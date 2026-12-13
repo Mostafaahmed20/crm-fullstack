@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
-import { canAccessAnalytics, canManageGlobalUsers } from "@/lib/authz";
+import { canAccessAccounting, canAccessAnalytics, canManageGlobalUsers } from "@/lib/authz";
 import { useLocation } from "wouter";
 import {
   BarChart3,
@@ -19,7 +19,7 @@ import {
 const primaryItems = [
   { id: "cases", icon: Inbox, label: "Cases", path: "/tickets" },
   { id: "pipeline", icon: LayoutGrid, label: "Pipeline", path: "/dashboard" },
-  { id: "accounting", icon: Receipt, label: "Accounting", path: "/orders?view=accounting" },
+  { id: "accounting", icon: Receipt, label: "Accounting queue", path: "/orders?view=accounting", accountingOnly: true },
   { id: "customers", icon: Users, label: "Customers", path: "/workspace/customers" },
 ];
 
@@ -39,6 +39,7 @@ function pathMatches(location: string, path: string) {
   if (pathname !== itemPath && !pathname.startsWith(`${itemPath}/`)) return false;
   if (!itemSearch) {
     if (itemPath === "/tickets") return !search.includes("view=accounting");
+    if (itemPath === "/orders") return !search.includes("view=");
     return true;
   }
   return search.includes(itemSearch);
@@ -47,6 +48,11 @@ function pathMatches(location: string, path: string) {
 export default function SidebarRail() {
   const [location, setLocation] = useLocation();
   const { user } = useAuth();
+
+  const visiblePrimaryItems = primaryItems.filter((item) => {
+    if ("accountingOnly" in item && item.accountingOnly) return canAccessAccounting(user);
+    return true;
+  });
 
   const visibleMoreItems = moreItems.filter((item) => {
     if (item.analyticsOnly) return canAccessAnalytics(user);
@@ -72,7 +78,7 @@ export default function SidebarRail() {
         Work
       </div>
       <div className="mt-3 flex flex-col items-center gap-2 md:items-stretch">
-        {primaryItems.map((item) => (
+        {visiblePrimaryItems.map((item) => (
           <button
             key={item.id}
             title={item.label}

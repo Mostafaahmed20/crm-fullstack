@@ -16,6 +16,7 @@ import Dashboard from "./pages/Dashboard";
 import BoardView from "./pages/BoardView";
 import HotelQuoteTool from "./pages/HotelQuoteTool";
 import TicketsInbox from "./pages/TicketsInbox";
+import OrdersWorkspace from "./pages/OrdersWorkspace";
 import WorkspaceFeaturePage from "./pages/WorkspaceFeaturePage";
 
 function Router() {
@@ -29,6 +30,7 @@ function Router() {
       <Route path="/reset-password" component={ResetPassword} />
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/tickets" component={TicketsInbox} />
+      <Route path="/orders" component={OrdersWorkspace} />
       <Route path="/workspace/:feature" component={WorkspaceFeaturePage} />
       <Route path="/tools/hotel-quote" component={HotelQuoteTool} />
       <Route path="/board/:id" component={BoardView} />

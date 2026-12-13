@@ -189,6 +189,7 @@ export default function OrdersWorkspace() {
     accounting: "Accountant queue",
     "supplier-payables": "Supplier invoices",
   };
+  const orderViewBasePath = location.split("?")[0] || "/orders";
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -983,6 +984,27 @@ export default function OrdersWorkspace() {
           </div>
         </div>
 
+        <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Order views">
+          {(Object.keys(viewLabels) as Array<keyof typeof viewLabels>).map((viewKey) => {
+            const isActive = activeView === viewKey;
+            return (
+              <button
+                key={viewKey}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setLocation(`${orderViewBasePath}?view=${viewKey}`)}
+                className={isActive
+                  ? "rounded-full bg-[#2063E9] px-3 py-1.5 text-xs font-semibold text-white shadow-sm"
+                  : "rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-slate-300 hover:text-slate-900"}
+              >
+                {viewLabels[viewKey]}
+                {viewKey === "all" ? ` · ${orders.length}` : ""}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
             <div className="text-sm font-medium text-slate-600">{activeView === "supplier-payables" ? "Supplier invoices" : activeView === "accounting" ? "Sales ready for accountant review" : activeView === "all" ? "Current orders" : "Matching orders"}</div>
@@ -1403,8 +1425,9 @@ export default function OrdersWorkspace() {
                     </Button>
                   )}
                   {selectedOrder.accountingStatus === "sent" && canWorkflow("accounting") && (
-                    <div className="mt-3 flex gap-2">
-                      <Input value={accountingReferenceDraft} onChange={(event) => setAccountingReferenceDraft(event.target.value)} placeholder="Accounting reference (optional)" className="h-9" />
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <Input value={accountingReferenceDraft} onChange={(event) => setAccountingReferenceDraft(event.target.value)} placeholder="Accounting reference (required to receive)" className="h-9" />
+                      <Button type="button" size="sm" variant="outline" disabled={actionSaving || !accountingReferenceDraft.trim()} onClick={() => void advanceAccounting(selectedOrder, "receive")}>Receive from sales</Button>
                       <Button type="button" size="sm" disabled={actionSaving} onClick={() => void advanceAccounting(selectedOrder, "close")}>Review and close</Button>
                     </div>
                   )}
