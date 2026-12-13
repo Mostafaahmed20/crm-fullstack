@@ -1085,7 +1085,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     >
       <DialogContent
         showCloseButton={false}
-        className="flex max-h-[92vh] w-[calc(100vw-1rem)] max-w-[1180px] flex-col gap-0 overflow-hidden rounded-[24px] border border-[#D9E5F4] bg-[linear-gradient(180deg,#F7FAFE_0%,#EEF4FC_100%)] p-0 shadow-[0_36px_90px_rgba(15,23,42,0.22)] sm:w-[calc(100vw-1.5rem)] sm:rounded-[32px]"
+        className="flex max-h-[92vh] w-[calc(100vw-1rem)] max-w-[1180px] flex-col gap-0 overflow-hidden rounded-[24px] border border-[#D9E5F4] bg-[linear-gradient(180deg,#F7FAFE_0%,#EEF4FC_100%)] p-0 shadow-[0_36px_90px_rgba(15,23,42,0.22)] sm:w-[calc(100vw-1.5rem)] sm:max-w-[760px] sm:rounded-[32px]"
       >
         {/* Cover */}
         {cover && (
