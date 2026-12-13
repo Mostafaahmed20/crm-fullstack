@@ -1,0 +1,596 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* TaskFlow CRM Design System */
+:root {
+  /* Brand Colors */
+  --tf-primary: #D95D39;
+  --tf-primary-hover: #B94728;
+  --tf-primary-light: #FDE9E2;
+  --tf-accent: #167C80;
+  --tf-accent-light: #E2F4F2;
+
+  /* Dark Surfaces */
+  --tf-dark: #17212B;
+  --tf-dark-secondary: #22313D;
+  --tf-dark-tertiary: #304654;
+
+  /* Light Surfaces */
+  --tf-bg: #F7F3ED;
+  --tf-card: #FFFDFC;
+
+  /* Text */
+  --tf-text: #17212B;
+  --tf-text-secondary: #53636B;
+  --tf-text-muted: #87949A;
+  --tf-text-light: #C4CCCE;
+
+  /* Borders */
+  --tf-border: #E4DDD4;
+  --tf-border-light: #F0EBE5;
+
+  /* Status */
+  --tf-success: #10B981;
+  --tf-warning: #F59E0B;
+  --tf-danger: #EF4444;
+
+  /* Label Colors */
+  --label-green: #10B981;
+  --label-green-light: #10B98133;
+  --label-yellow: #F59E0B;
+  --label-yellow-light: #F59E0B33;
+  --label-orange: #F97316;
+  --label-orange-light: #F9731633;
+  --label-red: #EF4444;
+  --label-red-light: #EF444433;
+  --label-purple: #8B5CF6;
+  --label-purple-light: #8B5CF633;
+  --label-blue: #3B82F6;
+  --label-blue-light: #3B82F633;
+  --label-sky: #06B6D4;
+  --label-sky-light: #06B6D433;
+  --label-lime: #84CC16;
+  --label-lime-light: #84CC1633;
+  --label-pink: #EC4899;
+  --label-pink-light: #EC489933;
+  --label-black: #1E293B;
+  --label-black-light: #1E293B33;
+
+  /* Due Date Status */
+  --due-overdue: #EF4444;
+  --due-soon: #F59E0B;
+  --due-complete: #10B981;
+
+  /* Base Theme */
+  --radius: 0.75rem;
+  --background: oklch(0.965 0.012 75);
+  --foreground: oklch(0.22 0.025 220);
+  --card: oklch(0.995 0.004 75);
+  --card-foreground: oklch(0.2 0.025 220);
+  --popover: oklch(0.995 0.004 75);
+  --popover-foreground: oklch(0.2 0.025 220);
+  --primary: oklch(0.56 0.16 38);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.93 0.018 75);
+  --secondary-foreground: oklch(0.32 0.025 220);
+  --muted: oklch(0.93 0.018 75);
+  --muted-foreground: oklch(0.45 0.025 220);
+  --accent: oklch(0.93 0.045 175);
+  --accent-foreground: oklch(0.22 0.04 190);
+  --destructive: oklch(0.55 0.2 25);
+  --destructive-foreground: oklch(1 0 0);
+  --border: oklch(0.88 0.018 75);
+  --input: oklch(0.88 0.018 75);
+  --ring: oklch(0.56 0.16 38);
+  --sidebar: oklch(0.2 0.025 220);
+  --sidebar-foreground: oklch(0.93 0.012 75);
+  --sidebar-accent: oklch(0.28 0.035 200);
+  --sidebar-accent-foreground: oklch(0.95 0.012 75);
+  --sidebar-border: oklch(0.34 0.03 220);
+  --sidebar-ring: oklch(0.56 0.16 38);
+  --sidebar-primary: oklch(0.56 0.16 38);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --chart-1: oklch(0.55 0.2 265);
+  --chart-2: oklch(0.6 0.18 290);
+  --chart-3: oklch(0.6 0.15 170);
+  --chart-4: oklch(0.65 0.15 50);
+  --chart-5: oklch(0.55 0.2 340);
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: "Plus Jakarta Sans", "Segoe UI Variable", "Inter", sans-serif;
+    background:
+      radial-gradient(circle at top right, rgba(217, 93, 57, 0.1), transparent 24%),
+      radial-gradient(circle at bottom left, rgba(22, 124, 128, 0.08), transparent 26%),
+      #f7f3ed;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [type="button"]:not(:disabled),
+  [type="submit"]:not(:disabled),
+  [type="reset"]:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    @apply cursor-pointer;
+  }
+}
+
+@layer components {
+  .container {
+    width: 100%;
+    margin-left: auto;
+    margin-right: auto;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+
+  .flex {
+    min-height: 0;
+    min-width: 0;
+  }
+
+  @media (min-width: 640px) {
+    .container {
+      padding-left: 1.5rem;
+      padding-right: 1.5rem;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .container {
+      padding-left: 2rem;
+      padding-right: 2rem;
+      max-width: 1280px;
+    }
+  }
+
+  /* TaskFlow List */
+  .trello-list {
+    @apply bg-gradient-to-b from-white to-slate-50/60 rounded-xl w-64 flex-shrink-0 flex flex-col max-h-[calc(100vh-120px)] border border-slate-200/70;
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.04);
+    transition: all 0.18s ease;
+  }
+
+  /* Freshdesk-style ticket list */
+  .ticket-list {
+    @apply flex w-[336px] flex-shrink-0 flex-col rounded-[26px] border border-[#D9E5F4] bg-[#F8FBFF] max-h-[calc(100vh-220px)];
+    box-shadow: 0 22px 48px rgba(15, 23, 42, 0.08);
+  }
+
+  .dark .ticket-list {
+    @apply bg-slate-900 border-slate-800 shadow-none;
+  }
+
+  .ticket-list-header {
+    @apply flex items-center justify-between gap-3 rounded-t-[26px] border-b border-[#D9E5F4] px-5 py-4;
+    background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+    box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.03);
+  }
+
+  .dark .ticket-list-header {
+    @apply border-slate-800 bg-slate-900;
+  }
+
+  .ticket-list-title {
+    @apply text-[15px] font-bold tracking-tight text-[#0B2239];
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.72);
+  }
+
+  .ticket-list-header .ticket-list-title,
+  .ticket-list-header button {
+    color: #0b2239;
+  }
+
+  .dark .ticket-list-title {
+    @apply text-slate-100;
+  }
+
+  .ticket-row {
+    @apply mb-3 cursor-pointer rounded-[22px] border border-[#DEE8F5] bg-white p-4 transition;
+    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.04);
+  }
+
+  .dark .ticket-row {
+    @apply bg-slate-900 border-slate-800 hover:border-indigo-500/60 hover:shadow-[0_8px_30px_rgb(79_70_229/0.18)];
+  }
+
+  .ticket-row:hover {
+    border-color: rgba(32, 99, 233, 0.28);
+    box-shadow: 0 16px 34px rgba(15, 23, 42, 0.1);
+    transform: translateY(-1px);
+  }
+
+  .ticket-avatar {
+    @apply flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-2xl text-xs font-semibold;
+    background: linear-gradient(135deg, #e9f2ff, #d8ecff);
+    color: #17479e;
+  }
+
+  .dark .ticket-avatar {
+    @apply bg-slate-800 text-slate-200;
+  }
+
+  .ticket-title {
+    @apply text-[15px] font-bold tracking-tight text-[#E8EEF9];
+  }
+
+  .dark .ticket-title {
+    @apply text-slate-100;
+  }
+
+  .ticket-subtitle {
+    @apply text-xs text-[#9CB0C9] truncate;
+  }
+
+  .dark .ticket-subtitle {
+    @apply text-slate-400;
+  }
+
+  .ticket-booking-meta {
+    @apply mt-2 flex flex-wrap gap-1.5;
+  }
+
+  .ticket-booking-chip {
+    @apply rounded-full border border-[#D7E3F4] bg-[#F6F9FE] px-2.5 py-1 text-[10px] font-semibold text-[#486581];
+  }
+
+  .ticket-booking-chip.is-ok {
+    @apply bg-emerald-50 text-emerald-700 border-emerald-200;
+  }
+
+  .ticket-booking-chip.is-missing {
+    @apply bg-amber-50 text-amber-700 border-amber-200;
+  }
+
+  .dark .ticket-booking-chip {
+    @apply bg-slate-800 text-slate-200 border-slate-700;
+  }
+
+  .dark .ticket-booking-chip.is-ok {
+    @apply bg-emerald-900/50 text-emerald-200 border-emerald-700/60;
+  }
+
+  .dark .ticket-booking-chip.is-missing {
+    @apply bg-amber-900/50 text-amber-200 border-amber-700/60;
+  }
+
+  .ticket-covering-meta {
+    @apply mt-1.5 flex flex-wrap gap-1.5;
+  }
+
+  .ticket-covering-chip {
+    @apply rounded-full border border-[#D7E3F4] bg-[#F6F9FE] px-2.5 py-1 text-[10px] font-semibold text-[#486581];
+  }
+
+  .ticket-covering-chip.is-requested {
+    @apply bg-sky-50 text-sky-700 border-sky-200;
+  }
+
+  .ticket-covering-chip.is-paid {
+    @apply bg-emerald-50 text-emerald-700 border-emerald-200;
+  }
+
+  .ticket-covering-chip.is-invoiced {
+    @apply bg-violet-50 text-violet-700 border-violet-200;
+  }
+
+  .dark .ticket-covering-chip {
+    @apply bg-slate-800 text-slate-200 border-slate-700;
+  }
+
+  .dark .ticket-covering-chip.is-requested {
+    @apply bg-sky-900/50 text-sky-200 border-sky-700/60;
+  }
+
+  .dark .ticket-covering-chip.is-paid {
+    @apply bg-emerald-900/50 text-emerald-200 border-emerald-700/60;
+  }
+
+  .dark .ticket-covering-chip.is-invoiced {
+    @apply bg-violet-900/50 text-violet-200 border-violet-700/60;
+  }
+
+  .ticket-status {
+    @apply rounded-full bg-[#FDE9E2] px-2.5 py-1 text-[11px] font-semibold text-[#B94728];
+  }
+
+  .dark .ticket-status {
+    @apply text-indigo-100 bg-indigo-500/20;
+  }
+
+  .ticket-priority {
+    @apply rounded-full border px-2.5 py-1 text-[11px] font-semibold;
+  }
+
+  .dark .ticket-priority {
+    @apply bg-slate-800 text-slate-100;
+  }
+
+  .ticket-due {
+    @apply flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold;
+  }
+
+  .dark .ticket-due {
+    @apply bg-slate-800 text-slate-100;
+  }
+
+  .trello-list:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08), 0 2px 6px rgba(0, 0, 0, 0.06);
+  }
+
+  /* Drop zone indicator - highlight when card/list is being dragged over */
+  .trello-list.drop-zone-active {
+    background: linear-gradient(to bottom, rgba(99, 102, 241, 0.08), rgba(139, 92, 246, 0.05));
+    border-color: rgba(99, 102, 241, 0.3);
+    box-shadow: 0 4px 16px rgba(99, 102, 241, 0.15), 0 2px 8px rgba(0, 0, 0, 0.06), inset 0 0 0 2px rgba(99, 102, 241, 0.2);
+  }
+
+  .ticket-list.drop-zone-active {
+    background: linear-gradient(to bottom, rgba(99, 102, 241, 0.08), rgba(139, 92, 246, 0.05));
+    border-color: rgba(99, 102, 241, 0.3);
+    box-shadow: 0 4px 16px rgba(99, 102, 241, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06), inset 0 0 0 2px rgba(99, 102, 241, 0.2);
+  }
+
+  .trello-list-header {
+    @apply p-3 px-3.5 flex items-center justify-between;
+    background: linear-gradient(to bottom, rgba(255,255,255,0.9), rgba(255,255,255,0.5));
+    border-bottom: 1px solid rgba(226, 232, 240, 0.5);
+  }
+
+  .trello-list-title {
+    @apply font-semibold text-[#0F172A] text-sm tracking-tight;
+  }
+
+  /* TaskFlow Card */
+  .trello-card {
+    @apply bg-white rounded-lg cursor-pointer transition-all duration-200 border border-slate-200/70 px-3 py-2.5;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05), 0 1px 2px rgba(0, 0, 0, 0.04);
+  }
+
+  .trello-card:hover {
+    @apply border-indigo-300/60 shadow-lg;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  }
+
+  /* Card drag state */
+  .trello-card:active {
+    transform: scale(0.98);
+  }
+
+  .trello-card-title {
+    @apply text-sm text-slate-900 leading-5 font-medium tracking-tight;
+  }
+
+  /* Labels */
+  .card-label {
+    @apply h-2 rounded-full;
+  }
+
+  .card-label-expanded {
+    @apply h-5 rounded-full px-3 text-xs font-medium flex items-center;
+  }
+
+  .label-green { background-color: var(--label-green); }
+  .label-yellow { background-color: var(--label-yellow); }
+  .label-orange { background-color: var(--label-orange); }
+  .label-red { background-color: var(--label-red); }
+  .label-purple { background-color: var(--label-purple); }
+  .label-blue { background-color: var(--label-blue); }
+  .label-sky { background-color: var(--label-sky); }
+  .label-lime { background-color: var(--label-lime); }
+  .label-pink { background-color: var(--label-pink); }
+  .label-black { background-color: var(--label-black); }
+
+  /* Due Date Badges */
+  .due-badge {
+    @apply text-xs px-2 py-1 rounded-full flex items-center gap-1 font-medium;
+  }
+
+  .due-overdue {
+    @apply bg-red-50 text-red-600 border border-red-200;
+  }
+
+  .due-soon {
+    @apply bg-amber-50 text-amber-700 border border-amber-200;
+  }
+
+  .due-complete {
+    @apply bg-emerald-50 text-emerald-600 border border-emerald-200;
+  }
+
+  .due-default {
+    @apply bg-slate-100 text-slate-500 border border-slate-200;
+  }
+
+  /* Checklist Progress */
+  .checklist-progress {
+    @apply h-1.5 bg-slate-200 rounded-full overflow-hidden;
+  }
+
+  .checklist-progress-bar {
+    @apply h-full bg-[#D95D39] transition-all duration-300 rounded-full;
+  }
+
+  .checklist-progress-complete {
+    @apply bg-emerald-500;
+  }
+
+  /* Board Header */
+  .board-header {
+    @apply flex items-center justify-between;
+  }
+
+  .board-title {
+    @apply text-lg font-bold text-white;
+  }
+
+  /* Button Styles */
+  .trello-btn {
+    @apply px-3.5 py-2 rounded-lg text-sm font-medium transition-all duration-200;
+  }
+
+  .trello-btn-primary {
+    @apply bg-[#D95D39] text-white hover:bg-[#B94728] shadow-sm;
+  }
+
+  .trello-btn-secondary {
+    @apply bg-[#EDE8E1] text-[#17212B] hover:bg-[#E4DDD4];
+  }
+
+  .trello-btn-subtle {
+    @apply bg-transparent text-[#53636B] hover:bg-[#EDE8E1];
+  }
+
+  /* Add Card/List Button */
+  .add-card-btn {
+    @apply flex w-full items-center gap-2 rounded-2xl border border-dashed border-[#C8D7EB] px-3.5 py-3 text-left text-sm font-medium text-[#486581] transition-all duration-200;
+  }
+
+  .add-card-btn:hover {
+    @apply bg-[#FFF0EA] text-[#B94728];
+  }
+
+  .add-list-btn {
+    @apply flex w-[336px] flex-shrink-0 items-center gap-2 rounded-[24px] border border-dashed border-[#C8D7EB] bg-white/75 px-5 py-4 text-sm font-medium text-[#486581] transition-all duration-200;
+    box-shadow: 0 14px 34px rgba(15, 23, 42, 0.05);
+  }
+
+  .add-list-btn:hover {
+    background: #ffffff;
+    border-color: rgba(32, 99, 233, 0.22);
+    color: #b94728;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.08);
+    transform: translateY(-1px);
+  }
+
+  /* Member Avatar */
+  .member-avatar {
+    @apply flex h-7 w-7 items-center justify-center rounded-full text-xs font-semibold;
+    background: linear-gradient(135deg, #d95d39, #167c80);
+    color: white;
+  }
+
+  .member-avatar-sm {
+    @apply w-5 h-5 text-[10px];
+  }
+
+  .member-avatar-lg {
+    @apply w-8 h-8 text-sm;
+  }
+
+  /* Card Badge */
+  .card-badge {
+    @apply flex items-center gap-1 rounded-full border border-[#D9E5F4] bg-[#F8FBFF] px-2 py-1 text-[11px] font-medium text-[#6B7C93];
+  }
+
+  .card-badge-icon {
+    @apply w-3.5 h-3.5;
+  }
+
+  /* Comment Styles */
+  .comment-item {
+    @apply flex items-start gap-3;
+  }
+
+  .comment-avatar {
+    @apply w-8 h-8 rounded-full text-white flex items-center justify-center text-sm font-semibold flex-shrink-0;
+    background: linear-gradient(135deg, #D95D39, #167C80);
+  }
+
+  .comment-bubble {
+    @apply rounded-2xl border border-[#DCE6F5] bg-white p-3.5 text-sm text-[#0F172A];
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
+    word-break: break-word;
+  }
+
+  .comment-timestamp {
+    @apply text-xs text-[#94A3B8];
+  }
+
+  /* Sidebar Navigation */
+  .sidebar-nav {
+    @apply w-64 bg-[#0F172A] text-white h-full;
+  }
+
+  .sidebar-nav-item {
+    @apply px-3 py-2 rounded-lg hover:bg-white/10 transition-colors flex items-center gap-2.5 text-sm;
+  }
+
+  .sidebar-nav-item-active {
+    @apply bg-white/10;
+  }
+}
+
+/* Animations */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.2s ease-out;
+}
+
+.animate-slide-up {
+  animation: slideUp 0.2s ease-out;
+}
