@@ -34,12 +34,12 @@ export function getAccountingReadiness(input: {
     }
   }
 
-  if (
-    Number(input.balance || 0) > 0.009 ||
-    Number(input.customerPayments?.paid || 0) <= 0 ||
-    Number(input.customerPayments?.pending || 0) > 0
-  ) {
-    blockers.push("Record and verify the full customer payment");
+  // A verified deposit is enough to hand the sale to accounting; the balance is collected there.
+  if (Number(input.customerPayments?.paid || 0) <= 0) {
+    blockers.push("Record the customer deposit or payment");
+  }
+  if (Number(input.customerPayments?.pending || 0) > 0) {
+    blockers.push("Verify the recorded payment before sending to accounting");
   }
 
   return { ready: blockers.length === 0, blockers };

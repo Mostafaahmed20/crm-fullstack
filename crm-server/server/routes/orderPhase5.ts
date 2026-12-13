@@ -163,8 +163,8 @@ router.post("/:orderId/accounting/receive", requireWorkflowRole("accounting"), a
   const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (order.accountingStatus !== "sent") return res.status(409).json({ message: "Only a handed-off order can be received by accounting" });
-  const reference = String(req.body?.accountingReference || "").trim();
-  if (!reference) return res.status(400).json({ message: "Accounting reference is required" });
+  // The reference is a nicety, not a gate: generate one when the accountant leaves it empty.
+  const reference = String(req.body?.accountingReference || "").trim() || `ACC-${order.orderNumber}`;
 
   order.accountingStatus = "received";
   order.accountingReference = reference;
@@ -180,7 +180,7 @@ router.post("/:orderId/accounting/receive", requireWorkflowRole("accounting"), a
 router.post("/:orderId/accounting/close", requireWorkflowRole("accounting"), async (req: AuthRequest, res: Response) => {
   const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
   if (!order) return res.status(404).json({ message: "Order not found" });
-  if (!["sent", "received"].includes(String(order.accountingStatus || ""))) return res.status(409).json({ message: "Only a sale sent to accounting can be closed" });
+  if (order.accountingStatus !== "received") return res.status(409).json({ message: "Receive the sale from sales before closing it" });
   if (order.balance > 0.009) return res.status(409).json({ message: "Settle the customer balance before closing the sale" });
 
   const fulfillments = await OrderFulfillment.find({ orderId: order._id, status: { $ne: "cancelled" } });
@@ -191,15 +191,17 @@ router.post("/:orderId/accounting/close", requireWorkflowRole("accounting"), asy
   });
   if (openSupplierBalance) return res.status(409).json({ message: "Settle recorded supplier invoices before closing the sale" });
 
-  if (order.accountingStatus === "sent") {
-    order.accountingReference = String(req.body?.accountingReference || "").trim();
-    order.accountingReceivedAt = new Date();
-    order.accountingReceivedBy = req.userId;
-  }
-
   order.accountingStatus = "closed";
   order.accountingClosedAt = new Date();
   order.accountingClosedBy = req.userId;
+  // A closed, fully settled sale is completed — not left sitting at partially_paid with a zero balance.
+  if (order.balance <= 0.009 && !["completed", "cancelled", "refunded"].includes(String(order.status || ""))) {
+    order.status = "completed";
+    order.statusHistory = [
+      ...(order.statusHistory || []),
+      { status: "completed", reason: "Sale closed in accounting", changedBy: req.userId as any, changedAt: new Date() },
+    ];
+  }
   await order.save();
   const completedAmendment = await OrderAmendment.findOne({ orderId: order._id, status: "approved" }).sort({ createdAt: -1 });
   if (completedAmendment) {

@@ -6,61 +6,67 @@ import { getAccountingReadiness, isAccountingLocked } from "../lib/accountingRea
 const completeCase = {
   customer: { agencyName: "Example Travel", location: "Cairo", email: "ops@example.test" },
   items: [{ _id: "service-1", description: "CAI-JED return tickets", salePrice: 300, supplierCost: 200 }],
-  fulfillments: [{
-    orderItemId: "service-1",
-    supplierName: "Example Air",
-    supplierReference: "PNR-123",
-    supplierInvoiceReference: "INV-123",
-    supplierInvoiceAmount: 200,
-    supplierInvoiceAttachments: [{ url: "/uploads/invoice.pdf" }],
-    status: "booked",
-  }],
   currency: "USD",
   balance: 0,
   customerPayments: { paid: 300, pending: 0 },
   travelerCount: 1,
 };
 
-test("accounting readiness passes when the customer, sale services, booking, costs, and settlement are complete", () => {
+test("a fully paid sale with priced services is ready for accounting", () => {
   assert.deepEqual(getAccountingReadiness(completeCase), { ready: true, blockers: [] });
 });
 
-test("accounting readiness uses sale services and does not require duplicate package services", () => {
+test("a verified deposit is enough to hand the sale to accounting", () => {
   const result = getAccountingReadiness({
     ...completeCase,
-    fulfillments: [],
-    balance: 100,
-    customerPayments: { paid: 0, pending: 100 },
+    balance: 200,
+    customerPayments: { paid: 100, pending: 0 },
   });
-
-  assert.equal(result.ready, false);
-  assert.ok(!result.blockers.some((blocker) => blocker.toLowerCase().includes("package")));
-  assert.ok(result.blockers.includes("Add supplier booking details for CAI-JED return tickets"));
-  assert.ok(result.blockers.includes("Settle the customer balance before accounting handoff"));
-  assert.ok(result.blockers.includes("Record and post the customer payment"));
+  assert.deepEqual(result, { ready: true, blockers: [] });
 });
 
-test("accounting handoff requires a recorded conversion rate for a foreign supplier invoice", () => {
-  const foreignInvoiceCase = {
+test("a sale without any verified payment is not ready", () => {
+  const result = getAccountingReadiness({
     ...completeCase,
-    currency: "SAR",
-    fulfillments: completeCase.fulfillments.map((fulfillment) => ({
-      ...fulfillment,
-      supplierInvoiceCurrency: "USD",
-    })),
-  };
-  const missingRate = getAccountingReadiness(foreignInvoiceCase);
-  assert.equal(missingRate.ready, false);
-  assert.ok(missingRate.blockers.includes("Enter the USD to SAR exchange rate for CAI-JED return tickets"));
-
-  const withRate = getAccountingReadiness({
-    ...foreignInvoiceCase,
-    fulfillments: foreignInvoiceCase.fulfillments.map((fulfillment) => ({
-      ...fulfillment,
-      supplierInvoiceExchangeRateToOrderCurrency: 3.75,
-    })),
+    balance: 300,
+    customerPayments: { paid: 0, pending: 0 },
   });
-  assert.equal(withRate.ready, true);
+  assert.equal(result.ready, false);
+  assert.ok(result.blockers.includes("Record the customer deposit or payment"));
+});
+
+test("an unverified payment blocks the handoff", () => {
+  const result = getAccountingReadiness({
+    ...completeCase,
+    balance: 300,
+    customerPayments: { paid: 0, pending: 300 },
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.blockers.includes("Verify the recorded payment before sending to accounting"));
+});
+
+test("the handoff needs a customer name, a traveler, a currency and a priced service", () => {
+  const result = getAccountingReadiness({
+    ...completeCase,
+    customer: null,
+    items: [],
+    currency: "",
+    travelerCount: 0,
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.blockers.includes("Add the customer name"));
+  assert.ok(result.blockers.includes("Add at least one traveler to the sale"));
+  assert.ok(result.blockers.includes("Set the order currency"));
+  assert.ok(result.blockers.includes("Add at least one priced service"));
+});
+
+test("a service without selling price or supplier cost blocks the handoff", () => {
+  const result = getAccountingReadiness({
+    ...completeCase,
+    items: [{ _id: "service-1", description: "Hotel Makkah", salePrice: Number.NaN, supplierCost: 0 }],
+  });
+  assert.equal(result.ready, false);
+  assert.ok(result.blockers.includes("Enter selling and supplier cost for Hotel Makkah"));
 });
 
 test("accounting handoff locks sent, received, and closed orders", () => {

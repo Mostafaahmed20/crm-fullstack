@@ -1426,13 +1426,17 @@ export default function OrdersWorkspace() {
                   )}
                   {selectedOrder.accountingStatus === "sent" && canWorkflow("accounting") && (
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <Input value={accountingReferenceDraft} onChange={(event) => setAccountingReferenceDraft(event.target.value)} placeholder="Accounting reference (required to receive)" className="h-9" />
-                      <Button type="button" size="sm" variant="outline" disabled={actionSaving || !accountingReferenceDraft.trim()} onClick={() => void advanceAccounting(selectedOrder, "receive")}>Receive from sales</Button>
-                      <Button type="button" size="sm" disabled={actionSaving} onClick={() => void advanceAccounting(selectedOrder, "close")}>Review and close</Button>
+                      <Input value={accountingReferenceDraft} onChange={(event) => setAccountingReferenceDraft(event.target.value)} placeholder="Accounting reference (optional — generated automatically)" className="h-9" />
+                      <Button type="button" size="sm" disabled={actionSaving} onClick={() => void advanceAccounting(selectedOrder, "receive")}>Receive from sales</Button>
                     </div>
                   )}
                   {selectedOrder.accountingStatus === "received" && canWorkflow("accounting") && (
-                    <Button type="button" size="sm" className="mt-3" disabled={actionSaving} onClick={() => void advanceAccounting(selectedOrder, "close")}>Close sale</Button>
+                    <div className="mt-3">
+                      <Button type="button" size="sm" disabled={actionSaving} onClick={() => void advanceAccounting(selectedOrder, "close")}>Close sale</Button>
+                      {Number(selectedOrder.balance || 0) > 0.009 && (
+                        <div className="mt-1 text-xs text-amber-700">Settle the {selectedOrder.balance.toFixed(2)} {selectedOrder.currency} balance before closing.</div>
+                      )}
+                    </div>
                   )}
                   {selectedOrder.accountingReference && <div className="mt-2 text-xs text-slate-500">Reference: {selectedOrder.accountingReference}</div>}
                 </div>
