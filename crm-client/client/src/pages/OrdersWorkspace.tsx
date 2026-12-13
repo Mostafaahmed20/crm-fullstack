@@ -876,10 +876,6 @@ export default function OrdersWorkspace() {
   };
 
   const advanceAccounting = async (order: Order, step: "handoff" | "receive" | "close") => {
-    if (step === "receive" && !accountingReferenceDraft.trim()) {
-      toast.error("Enter the accounting reference first");
-      return;
-    }
     try {
       setActionSaving(true);
       const response = await fetch(`${API_URL}/api/orders/${order._id}/accounting/${step}`, {
@@ -897,11 +893,15 @@ export default function OrdersWorkspace() {
       const result = await response.json();
       setOrders((current) => current.map((item) => item._id === order._id ? {
         ...item,
+        status: result.order.status ?? item.status,
         accountingStatus: result.order.accountingStatus,
         accountingReference: result.order.accountingReference,
+        amountPaid: result.order.amountPaid ?? item.amountPaid,
+        balance: result.order.balance ?? item.balance,
       } : item));
       if (step === "receive" || step === "close") setAccountingReferenceDraft("");
       await loadAccountingReadiness(order._id);
+      if (step === "receive" || step === "close") await loadOrders();
       toast.success(step === "handoff" ? "Sale handed to accounting" : step === "receive" ? "Accounting receipt recorded" : "Sale closed");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update accounting status");

@@ -148,6 +148,7 @@ export function CardDetailModal({
   }, [card?._id, card?.orderId]);
   const [description, setDescription] = useState("");
   const [requester, setRequester] = useState("");
+  const [destination, setDestination] = useState("");
   const [bookingRef, setBookingRef] = useState("");
   const [agencyName, setAgencyName] = useState("");
   const [hotelName, setHotelName] = useState("");
@@ -233,6 +234,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       setTitle(card.title);
       setDescription(card.description || "");
       setRequester(card.requester || "");
+      setDestination(card.destination || "");
       setBookingRef(card.bookingRef || "");
       setAgencyName(card.agencyName || "");
       setHotelName(card.hotelName || "");
@@ -368,6 +370,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
 
   const isTicketDirty = card ? (
     requester !== (card.requester || "") ||
+    destination !== (card.destination || "") ||
     bookingRef !== (card.bookingRef || "") ||
     agencyName !== (card.agencyName || "") ||
     hotelName !== (card.hotelName || "") ||
@@ -459,6 +462,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     try {
       await handleTicketFieldUpdate({
         requester,
+        destination: destination.trim(),
         bookingRef,
         agencyName,
         hotelName,
@@ -543,6 +547,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
   const resetTicketFieldsFromCard = () => {
     if (!card) return;
     setRequester(card.requester || "");
+    setDestination(card.destination || "");
     setBookingRef(card.bookingRef || "");
     setAgencyName(card.agencyName || "");
     setHotelName(card.hotelName || "");
@@ -573,6 +578,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
 
     await onUpdate({
       requester: "",
+      destination: "",
       bookingRef: "",
       agencyName: "",
       hotelName: "",
@@ -1398,6 +1404,15 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
                   value={requester}
                   onChange={(e) => setRequester(e.target.value)}
                   placeholder="Requester name or email"
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-[#64748B]">Destination</label>
+                <Input
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                  placeholder="City or country the client is travelling to"
                   className="mt-1"
                 />
               </div>
