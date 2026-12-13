@@ -416,6 +416,10 @@ export default function Dashboard() {
               </div>
             </div>
 
+            <p className="rounded-xl border border-[#E2E8F0] bg-[#F8FBFF] px-3 py-2 text-xs text-[#486581] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+              A board is a stage or work queue (for example New leads, Quoted, Traveling now). A client is a card inside a board, not a board of its own.
+            </p>
+
             <div>
               <label className="text-xs font-semibold text-[#475569] dark:text-slate-400 block mb-2">
                 Board title <span className="text-red-500">*</span>

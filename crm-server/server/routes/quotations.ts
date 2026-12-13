@@ -154,6 +154,10 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
       return res.status(409).json({ message: "This travel request has already been converted to a sale" });
     }
     await ensureSupplierBookingRows(existingOrder, card);
+    if (String(card.orderId || "") !== String(existingOrder._id)) {
+      card.orderId = existingOrder._id;
+      await card.save();
+    }
     return res.json({ order: existingOrder, duplicate: true, customerId: String(existingOrder.customerId) });
   }
 
@@ -194,6 +198,9 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
       items,
     });
     await ensureSupplierBookingRows(order, card);
+    // Link the request to its sale so the case can show the order summary and jump to it.
+    card.orderId = order._id;
+    await card.save();
 
     try {
       await writeAuditEvent({

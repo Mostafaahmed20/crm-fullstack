@@ -55,6 +55,8 @@ export interface ICard extends Document {
   accountingStatus?: "Not ready" | "Ready for accounting" | "Sent to accounting" | "Paid" | "Closed";
   accountingReference?: string;
   accountingNotes?: string;
+  /** Sale created from this request (set when an accepted quotation becomes an order). */
+  orderId?: mongoose.Types.ObjectId | string | null;
   handoverStatus?: "Not set" | "Resolved in shift" | "Pending for next shift";
   handoverSummary?: string;
   handoverDone?: string;
@@ -244,6 +246,7 @@ const cardSchema = new mongoose.Schema<ICard>(
     accountingStatus: { type: String, enum: ["Not ready", "Ready for accounting", "Sent to accounting", "Paid", "Closed"], default: "Not ready" },
     accountingReference: { type: String, default: "" },
     accountingNotes: { type: String, default: "" },
+    orderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order", default: null, index: true },
     handoverStatus: {
       type: String,
       enum: ["Not set", "Resolved in shift", "Pending for next shift"],

@@ -1806,6 +1806,34 @@ export const travelServiceApi = {
   },
 };
 
+// Order summaries for cases (cards) that already have a sale
+export type OrderCardSummary = {
+  cardId: string;
+  orderId: string;
+  orderNumber: string;
+  status: string;
+  accountingStatus: string;
+  currency: string;
+  servicesCount: number;
+  servicesTotal: number;
+  totalCost: number;
+  grossMargin: number;
+  paid: number;
+  pendingAmount: number;
+  balance: number;
+  nextPaymentDueAt: string | null;
+};
+
+export const orderApi = {
+  cardSummaries: async (cardIds: string[]) => {
+    if (!cardIds.length) return [] as OrderCardSummary[];
+    const params = new URLSearchParams({ cardIds: cardIds.slice(0, 100).join(",") });
+    const response = await fetch(`${API_URL}/api/orders/card-summaries?${params.toString()}`, { headers: getAuthHeaders() });
+    const data = await handleResponse<{ items: OrderCardSummary[] }>(response);
+    return data.items || [];
+  },
+};
+
 // Reservation lookup API
 export interface ReservationLookupLead {
   _id: string;
@@ -2023,6 +2051,8 @@ export type Card = {
   _id: string;
   title: string;
   subject?: string;
+  /** Sale created from this request, when an accepted quotation became an order. */
+  orderId?: string | null;
   requester?: string;
   bookingRef?: string;
   agencyName?: string;

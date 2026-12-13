@@ -132,6 +132,53 @@ router.get("/supplier-payables", async (req: AuthRequest, res: Response) => {
   res.json({ items, total: items.length });
 });
 
+router.get("/card-summaries", async (req: AuthRequest, res: Response) => {
+  const cardIds = String(req.query.cardIds || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .slice(0, 100);
+  if (!cardIds.length) return res.json({ items: [] });
+
+  const orders = await Order.find({
+    ...(await getAccessibleOrderFilter(String(req.userId))),
+    sourceCardId: { $in: cardIds },
+  })
+    .select("orderNumber status accountingStatus currency customerTotal totalCost grossMargin amountPaid balance sourceCardId travelDate items")
+    .sort({ createdAt: -1 });
+
+  const paymentDocs = orders.length
+    ? await OrderPayment.find({ orderId: { $in: orders.map((order) => order._id) } })
+      .select("orderId amount status paidAt")
+      .lean()
+    : [];
+
+  const items = orders.map((order) => {
+    const payments = paymentDocs.filter((payment) => String(payment.orderId) === String(order._id));
+    const totals = calculateOrderPaymentTotals(payments.map((payment) => ({ amount: payment.amount, status: payment.status })));
+    const balance = Number(order.balance || 0);
+    return {
+      cardId: String(order.sourceCardId || ""),
+      orderId: String(order._id),
+      orderNumber: order.orderNumber,
+      status: order.status,
+      accountingStatus: order.accountingStatus,
+      currency: order.currency,
+      servicesCount: Array.isArray(order.items) ? order.items.length : 0,
+      servicesTotal: Number(order.customerTotal || 0),
+      totalCost: Number(order.totalCost || 0),
+      grossMargin: Number(order.grossMargin || 0),
+      paid: totals.paid,
+      pendingAmount: totals.pending,
+      balance,
+      // The data model has no client-payment due date; the trip start is the deadline the team works to.
+      nextPaymentDueAt: balance > 0 && order.travelDate ? order.travelDate : null,
+    };
+  });
+
+  res.json({ items });
+});
+
 router.get("/:id", async (req: AuthRequest, res: Response) => {
   const order = await findAccessibleOrder(req.params.id, String(req.userId));
   if (!order) {

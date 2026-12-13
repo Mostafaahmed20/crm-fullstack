@@ -25,6 +25,8 @@ import {
   canDeleteCard,
   canComment,
   canManageCardMembers,
+  orderApi,
+  OrderCardSummary,
 } from "@/lib/api";
 import {
   X,
@@ -123,6 +125,26 @@ export function CardDetailModal({
   boardId,
 }: CardDetailModalProps) {
   const [title, setTitle] = useState("");
+  const [saleSummary, setSaleSummary] = useState<OrderCardSummary | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!card?._id) {
+      setSaleSummary(null);
+      return;
+    }
+    orderApi
+      .cardSummaries([card._id])
+      .then((items) => {
+        if (active) setSaleSummary(items[0] || null);
+      })
+      .catch(() => {
+        if (active) setSaleSummary(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [card?._id, card?.orderId]);
   const [description, setDescription] = useState("");
   const [requester, setRequester] = useState("");
   const [bookingRef, setBookingRef] = useState("");
@@ -1103,6 +1125,31 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
                         In list <span className="font-semibold text-[#14324B]">{listTitle}</span>
                       </p>
                     </div>
+                  </div>
+
+                  <div className="mt-3 rounded-2xl border border-[#DCE6F5] bg-white/70 px-4 py-3">
+                    {saleSummary ? (
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#486581]">
+                        <span className="font-semibold text-[#102A43]">{saleSummary.orderNumber}</span>
+                        <span>{saleSummary.servicesCount} service{saleSummary.servicesCount === 1 ? "" : "s"}</span>
+                        <span>Total {Number(saleSummary.servicesTotal || 0).toFixed(2)} {saleSummary.currency}</span>
+                        <span className="text-emerald-700">Paid {Number(saleSummary.paid || 0).toFixed(2)}</span>
+                        <span className={saleSummary.balance > 0 ? "font-medium text-amber-700" : "text-slate-500"}>
+                          Left {Number(saleSummary.balance || 0).toFixed(2)}
+                        </span>
+                        {saleSummary.nextPaymentDueAt && (
+                          <span>Next payment by {new Date(saleSummary.nextPaymentDueAt).toLocaleDateString()}</span>
+                        )}
+                        <a
+                          href={`/orders?orderId=${saleSummary.orderId}`}
+                          className="font-medium text-[#2063E9] hover:underline"
+                        >
+                          Open sale in Orders
+                        </a>
+                      </div>
+                    ) : (
+                      <div className="text-xs text-[#6B7C93]">No sale yet — create the sale from the quote below.</div>
+                    )}
                   </div>
 
                   <div className="mt-4 flex flex-wrap gap-2">

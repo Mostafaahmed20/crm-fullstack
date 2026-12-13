@@ -10,9 +10,11 @@ import {
   boardApi,
   cardApi,
   listApi,
+  orderApi,
   Board,
   Card,
   List,
+  OrderCardSummary,
   TRAVEL_TICKET_STATUSES,
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
@@ -86,6 +88,8 @@ const formatRequesterName = (value?: string) => {
   return local.replace(/[._-]+/g, " ") || trimmed;
 };
 
+const formatMoney = (value: number, currency: string) => `${Number(value || 0).toFixed(2)} ${currency || ""}`.trim();
+
 const formatAge = (value?: string) => {
   if (!value) return "-";
   const date = new Date(value);
@@ -134,6 +138,32 @@ export default function TicketsInbox() {
   const [location, setLocation] = useLocation();
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const [tickets, setTickets] = useState<TicketItem[]>([]);
+  const [orderSummaries, setOrderSummaries] = useState<Record<string, OrderCardSummary>>({});
+
+  useEffect(() => {
+    const cardIds = tickets.map((ticket) => ticket.card._id).filter(Boolean);
+    if (!cardIds.length) {
+      setOrderSummaries({});
+      return;
+    }
+    let active = true;
+    orderApi
+      .cardSummaries(cardIds)
+      .then((items) => {
+        if (!active) return;
+        const next: Record<string, OrderCardSummary> = {};
+        items.forEach((item) => {
+          next[item.cardId] = item;
+        });
+        setOrderSummaries(next);
+      })
+      .catch(() => {
+        if (active) setOrderSummaries({});
+      });
+    return () => {
+      active = false;
+    };
+  }, [tickets]);
   const [boardCatalog, setBoardCatalog] = useState<BoardCatalogItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
@@ -826,6 +856,7 @@ export default function TicketsInbox() {
                   String(ticket.card.comments?.[ticket.card.comments.length - 1]?.text || "").trim() ||
                   `${compact(ticket.card.hotelName)} ${compact(ticket.card.bookingRef)}`;
                 const selected = ticket.card._id === selectedTicketId;
+                const orderSummary = orderSummaries[ticket.card._id];
                 return (
                   <div key={ticket.card._id} className={`border-b border-[#EEF4FB] px-3 py-4 transition ${selected ? "bg-[#EAF2FF]" : "bg-white hover:bg-[#F8FBFF]"}`}>
                     <div className="flex items-start gap-3">
@@ -852,6 +883,29 @@ export default function TicketsInbox() {
                         </div>
                       </button>
                     </div>
+                    {orderSummary ? (
+                      <div className="ml-7 mt-2 rounded-xl border border-[#D9E5F4] bg-[#F8FBFF] px-3 py-2 text-[11px] text-[#486581]">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <span className="font-semibold text-[#102A43]">{orderSummary.orderNumber}</span>
+                          <span>{orderSummary.servicesCount} service{orderSummary.servicesCount === 1 ? "" : "s"}</span>
+                          <span>Total {formatMoney(orderSummary.servicesTotal, orderSummary.currency)}</span>
+                          <span className="text-emerald-700">Paid {formatMoney(orderSummary.paid, orderSummary.currency)}</span>
+                          <span className={orderSummary.balance > 0 ? "font-medium text-amber-700" : "text-slate-500"}>
+                            Left {formatMoney(orderSummary.balance, orderSummary.currency)}
+                          </span>
+                          {orderSummary.nextPaymentDueAt && <span>Next payment by {formatDate(orderSummary.nextPaymentDueAt)}</span>}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setLocation(`/orders?orderId=${orderSummary.orderId}`)}
+                          className="mt-1 font-medium text-[#2063E9] hover:underline"
+                        >
+                          Open sale in Orders
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="ml-7 mt-2 text-[11px] text-[#829AB1]">No sale yet</div>
+                    )}
                   </div>
                 );
               })}

@@ -1742,6 +1742,11 @@ export default function BoardView() {
           </div>
 
           <div className="flex-1 overflow-x-auto px-6 pb-6 pt-5">
+        {lists.length === 0 && (
+          <div className="mb-4 max-w-2xl rounded-2xl border border-dashed border-[#D9E5F4] bg-white px-4 py-3 text-sm text-[#486581]">
+            A board is a stage or work queue. Add your first list (for example “New leads”), then add each client as a card inside it.
+          </div>
+        )}
         <DndContext
           sensors={sensors}
           collisionDetection={closestCorners}
