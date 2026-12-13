@@ -46,7 +46,6 @@ interface TicketItem {
 }
 
 type PipelineView = "all" | "mine" | "leads" | "working" | "won" | "accounting";
-type ComposerMode = "reply" | "note";
 
 const ACCOUNTING_READY = new Set(["Ready for accounting", "Sent to accounting", "Paid", "Closed"]);
 const LEAD_STAGES = new Set(["New", "Contacted"]);
@@ -183,7 +182,7 @@ export default function TicketsInbox() {
   const [assignMemberUserId, setAssignMemberUserId] = useState("");
   const [assignAgentUserId, setAssignAgentUserId] = useState("");
   const [selectedTicketId, setSelectedTicketId] = useState<string | null>(null);
-  const [composerMode, setComposerMode] = useState<ComposerMode>("reply");
+
   const [composerText, setComposerText] = useState("");
   const [isSubmittingComposer, setIsSubmittingComposer] = useState(false);
   const [statusDraft, setStatusDraft] = useState("");
@@ -612,6 +611,10 @@ export default function TicketsInbox() {
     }
     // A closed case must have a sale behind it, otherwise accounting has nothing to bill
     // and the case silently becomes a "Won" with no money attached.
+    if (["Won", "Lost"].includes(String(ticket.card.salesStage || ""))) {
+      toast.error("This sale is already closed. Reopen it with an amendment to change it.");
+      return;
+    }
     if (!ticket.card.orderId) {
       setMissingSaleFor(ticket.card._id);
       toast.error("This case has no sale yet. Create the sale from the quote first.");
@@ -627,8 +630,8 @@ export default function TicketsInbox() {
       }) as Card;
       replaceLocalCard(ticket.card._id, updated);
       toast.success("Sale closed. Ready for accounting.");
-    } catch {
-      toast.error("Failed to close the sale");
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : "Failed to close the sale");
     }
   };
 
@@ -688,7 +691,7 @@ export default function TicketsInbox() {
     if (!selectedTicket || !composerText.trim()) return;
     try {
       setIsSubmittingComposer(true);
-      const nextText = composerMode === "note" ? `[Note] ${composerText.trim()}` : composerText.trim();
+      const nextText = `[Note] ${composerText.trim()}`;
       const updated = await cardApi.addComment(
         selectedTicket.board._id,
         selectedTicket.list._id,
@@ -697,7 +700,7 @@ export default function TicketsInbox() {
       ) as Card;
       replaceLocalCard(selectedTicket.card._id, updated);
       setComposerText("");
-      toast.success(composerMode === "note" ? "Private note added" : "Internal note added");
+      toast.success("Internal note added");
     } catch {
       toast.error("Failed to update conversation");
     } finally {
@@ -1019,7 +1022,7 @@ export default function TicketsInbox() {
                 <div className="border-b border-[#D9E5F4] px-5 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => setComposerMode("note")}><Reply className="mr-1 h-4 w-4" />Add note</Button>
+                      <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => document.getElementById("case-note-composer")?.focus()}><Reply className="mr-1 h-4 w-4" />Add note</Button>
                       <Button size="sm" className="rounded-2xl bg-[#17B897] text-white hover:bg-[#12967C]" onClick={() => handleCloseSale(selectedTicket)}>Close sale</Button>
                       <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => handleSendToAccounting(selectedTicket)}>Send to accounting</Button>
                     </div>
@@ -1116,15 +1119,14 @@ export default function TicketsInbox() {
                       </div>
                       <div className="min-w-0 flex-1 rounded-[24px] border border-[#D9E5F4] bg-white p-4 shadow-[0_12px_30px_rgba(15,23,42,0.04)]">
                         <div className="mb-3 flex items-center gap-2">
-                          <Button size="sm" variant={composerMode === "reply" ? "default" : "outline"} onClick={() => setComposerMode("reply")} className={composerMode === "reply" ? "rounded-2xl bg-[#2063E9] text-white hover:bg-[#164FC0]" : "rounded-2xl border-[#D9E5F4] bg-white"}><Reply className="mr-1 h-4 w-4" />Internal note</Button>
-                          <Button size="sm" variant={composerMode === "note" ? "default" : "outline"} onClick={() => setComposerMode("note")} className={composerMode === "note" ? "rounded-2xl bg-[#102A43] text-white hover:bg-[#183B5B]" : "rounded-2xl border-[#D9E5F4] bg-white"}><NotebookPen className="mr-1 h-4 w-4" />Private note</Button>
+                          <span className="rounded-2xl bg-[#102A43] px-3 py-1.5 text-xs font-semibold text-white">Internal note</span>
                         </div>
-                        <Textarea value={composerText} onChange={(e) => setComposerText(e.target.value)} placeholder={composerMode === "reply" ? "Write an internal note. It is saved on the case for the team and is not sent to the client." : "Write a private note for the team. It is marked [Note] and is not sent to the client."} className="min-h-[120px] border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0" />
+                        <Textarea id="case-note-composer" value={composerText} onChange={(e) => setComposerText(e.target.value)} placeholder="Write an internal note. It is saved on the case for the team and is not sent to the client." className="min-h-[120px] border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0" />
                         <div className="mt-1 text-xs text-[#829AB1]">Notes are saved on the case for the team. Nothing is sent to the client from here.</div>
                         <div className="mt-3 flex justify-end">
                           <Button onClick={handleSubmitComposer} disabled={!composerText.trim() || isSubmittingComposer} className="rounded-2xl bg-[#2063E9] px-5 text-white hover:bg-[#164FC0]">
                             {isSubmittingComposer ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                            {composerMode === "reply" ? "Add internal note" : "Add private note"}
+                            Add internal note
                           </Button>
                         </div>
                       </div>

@@ -3,6 +3,8 @@ import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { CARD_STATUSES, Card } from "../models/Card.js";
+import { Order } from "../models/Order.js";
+import { isSaleFinanciallyClosed } from "../lib/accountingReadiness.js";
 import { List } from "../models/List.js";
 import { Notification } from "../models/Notification.js";
 import { User } from "../models/User.js";
@@ -287,6 +289,18 @@ router.patch("/:cardId", boardAuth("guest"), async (req: BoardAuthRequest, res: 
     }
 
     const updateData: Record<string, unknown> = { ...req.body };
+
+    // Once the sale is closed, the card stage follows the sale. Without this, "Close sale" on a
+    // closed sale could drag a Won case back to another stage and lie about the money.
+    if (Object.prototype.hasOwnProperty.call(updateData, "salesStage") && existingCard.orderId) {
+      const linkedOrder = await Order.findById(existingCard.orderId).select("status accountingStatus");
+      if (isSaleFinanciallyClosed(linkedOrder)) {
+        return res.status(409).json({
+          message: "This sale is closed; its stage follows the order. Reopen it with an amendment to change the stage.",
+        });
+      }
+    }
+
     const previousStatus = existingCard.status || "New";
     const previousArchived = Boolean(existingCard.archived);
     const previousAgentId = existingCard.agent ? existingCard.agent.toString() : "";
