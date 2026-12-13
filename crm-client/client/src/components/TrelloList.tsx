@@ -61,8 +61,7 @@ export function TrelloList({
   const [requestAdults, setRequestAdults] = useState("1");
   const [requestChildren, setRequestChildren] = useState("0");
   const [requestServices, setRequestServices] = useState<("Flight" | "Hotel" | "Tour" | "Transfer" | "Package" | "Other")[]>([]);
-  const [requestSource, setRequestSource] = useState("Email");
-  const [requestType, setRequestType] = useState("Booking request");
+  const [requestSource] = useState("respond.io");
   const [requestCheckIn, setRequestCheckIn] = useState("");
   const [requestCheckOut, setRequestCheckOut] = useState("");
   const [isCreatingRequest, setIsCreatingRequest] = useState(false);
@@ -103,14 +102,12 @@ export function TrelloList({
     setRequestAdults("1");
     setRequestChildren("0");
     setRequestServices([]);
-    setRequestSource("Email");
-    setRequestType("Booking request");
     setRequestCheckIn("");
     setRequestCheckOut("");
   };
 
   const handleCreateRequest = async () => {
-    if (isCreatingRequest || !requestTitle.trim() || !requestAgency.trim() || !requestSource.trim()) return;
+    if (isCreatingRequest || !requestTitle.trim() || !requestAgency.trim()) return;
 
     setIsCreatingRequest(true);
     try {
@@ -127,7 +124,7 @@ export function TrelloList({
         travelerCount: Number(requestAdults || 0) + Number(requestChildren || 0),
         travelServices: requestServices,
         source: requestSource,
-        type: requestType,
+        type: "Booking request",
         checkInDate: requestCheckIn || undefined,
         checkOutDate: requestCheckOut || undefined,
         arrivalDate: requestCheckIn || undefined,
@@ -149,7 +146,7 @@ export function TrelloList({
   };
 
   const canSubmitRequest =
-    Boolean(requestTitle.trim()) && Boolean(requestAgency.trim()) && Boolean(requestSource.trim());
+    Boolean(requestTitle.trim()) && Boolean(requestAgency.trim());
 
   const formatPreviewDate = (value: string) => {
     if (!value) return "Not set";
@@ -311,7 +308,7 @@ export function TrelloList({
                 <div className="grid grid-cols-1 gap-5">
                   <div>
                     <label className="text-xs font-semibold uppercase tracking-[0.16em] text-[#829AB1]">
-                      Agency / Company *
+                      Customer name *
                     </label>
                     <Input
                       value={requestAgency}
@@ -343,27 +340,38 @@ export function TrelloList({
                       aria-label="Customer phone number"
                       className="mt-2 h-12 rounded-2xl border-[#D9E5F4] bg-white px-4 shadow-none"
                     />
-                    <Input
-                      type="email"
-                      value={requestEmail}
-                      onChange={(e) => setRequestEmail(e.target.value)}
-                      placeholder="Customer email (optional)"
-                      aria-label="Customer email"
-                      className="mt-2 h-12 rounded-2xl border-[#D9E5F4] bg-white px-4 shadow-none"
-                    />
                   </div>
 
                   <div>
                     <label className="text-xs font-semibold uppercase tracking-[0.16em] text-[#829AB1]">
-                      Request Title *
+                      What does the customer want? *
                     </label>
                     <Input
                       value={requestTitle}
                       onChange={(e) => setRequestTitle(e.target.value)}
-                      placeholder="Hotel + dates + pax"
+                      placeholder="e.g. Umrah package, 3 nights in Makkah for 2 adults"
                       className="mt-2 h-12 rounded-2xl border-[#D9E5F4] bg-white px-4 text-base shadow-none"
                     />
                   </div>
+
+                  <details className="rounded-2xl border border-slate-200 bg-white px-4 py-3">
+                    <summary className="cursor-pointer text-sm font-semibold text-[#102A43]">
+                      More details (optional)
+                    </summary>
+                    <div className="mt-4 space-y-5">
+                      <div>
+                        <label className="text-xs font-semibold uppercase tracking-[0.16em] text-[#829AB1]">
+                          Customer email
+                        </label>
+                        <Input
+                          type="email"
+                          value={requestEmail}
+                          onChange={(e) => setRequestEmail(e.target.value)}
+                          placeholder="name@example.com"
+                          aria-label="Customer email"
+                          className="mt-2 h-12 rounded-2xl border-[#D9E5F4] bg-white px-4 shadow-none"
+                        />
+                      </div>
 
                   <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                     <div>
@@ -424,48 +432,21 @@ export function TrelloList({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-                    <div>
-                      <label className="text-xs font-semibold uppercase tracking-[0.16em] text-[#829AB1]">
-                        Request Type *
-                      </label>
-                      <select
-                        value={requestType}
-                        onChange={(e) => setRequestType(e.target.value)}
-                        className="mt-2 h-12 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43] outline-none"
-                      >
-                        {["Booking request", "Amendment", "Cancellation", "Service request", "Rate request"].map((option) => (
-                          <option key={option} value={option}>
-                            {option}
-                          </option>
-                        ))}
-                      </select>
                     </div>
-                    <div>
-                      <label className="text-xs font-semibold uppercase tracking-[0.16em] text-[#829AB1]">
-                        Source *
-                      </label>
-                      <select
-                        value={requestSource}
-                        onChange={(e) => setRequestSource(e.target.value)}
-                        className="mt-2 h-12 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43] outline-none"
-                      >
-                        {["Email", "WhatsApp", "Portal", "Phone", "Agency"].map((option) => (
-                          <option key={option} value={option}>
-                            {option}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                  </details>
+
+                  <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-[#486581]">
+                    Source: <span className="font-semibold text-[#102A43]">{requestSource}</span>
+                    <span className="text-xs text-[#829AB1]"> · set automatically from the channel</span>
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-white p-5">
-                <div className="mb-4 flex items-center gap-2">
+              <details className="rounded-xl border border-slate-200 bg-white p-5">
+                <summary className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-[#102A43]">
                   <CalendarDays className="h-4 w-4 text-[#2063E9]" />
-                  <div className="text-sm font-semibold text-[#102A43]">Stay dates</div>
-                </div>
+                  Dates (optional)
+                </summary>
 
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                   <div>
@@ -491,7 +472,7 @@ export function TrelloList({
                     />
                   </div>
                 </div>
-              </div>
+              </details>
             </div>
 
             <aside className="intake-request-preview min-w-0 border-t border-slate-200 bg-slate-50 px-5 py-5">
@@ -509,9 +490,6 @@ export function TrelloList({
                     {requestTitle.trim() || "Ticket subject will appear here"}
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <span className="rounded-full bg-[#EAF2FF] px-2.5 py-1 text-[11px] font-semibold text-[#1E5ED8]">
-                      {requestType}
-                    </span>
                     <span className="rounded-full bg-[#EEF8F6] px-2.5 py-1 text-[11px] font-semibold text-[#0F766E]">
                       {requestSource}
                     </span>
