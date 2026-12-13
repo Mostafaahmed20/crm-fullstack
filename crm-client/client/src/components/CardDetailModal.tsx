@@ -168,7 +168,7 @@ export function CardDetailModal({
   const [ticketPriority, setTicketPriority] = useState("Medium");
   const [ticketGroup, setTicketGroup] = useState("Operations");
   const [ticketAgent, setTicketAgent] = useState<string>("");
-  const [ticketSource, setTicketSource] = useState("Agency");
+  const [ticketSource, setTicketSource] = useState("Chat");
   const [salesStage, setSalesStage] = useState("New");
   const [qualificationStatus, setQualificationStatus] = useState("Unqualified");
   const [leadNeed, setLeadNeed] = useState("");
@@ -179,6 +179,7 @@ export function CardDetailModal({
   const [followUpChannel, setFollowUpChannel] = useState("WhatsApp");
   const [followUpNote, setFollowUpNote] = useState("");
   const [followUpCompleted, setFollowUpCompleted] = useState(false);
+  const [followUpEnabled, setFollowUpEnabled] = useState(false);
   const [accountingStatus, setAccountingStatus] = useState("Not ready");
   const [accountingReference, setAccountingReference] = useState("");
   const [accountingNotes, setAccountingNotes] = useState("");
@@ -254,7 +255,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       setTicketPriority(card.priority || "Medium");
       setTicketGroup(card.group || "Operations");
       setTicketAgent(card.agent?._id || "");
-      setTicketSource(card.source || "Agency");
+      setTicketSource(card.source || "Chat");
       setSalesStage(card.salesStage || "New");
       setQualificationStatus(card.qualificationStatus || "Unqualified");
       setLeadNeed(card.leadNeed || "");
@@ -265,6 +266,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       setFollowUpChannel(card.followUpChannel || "WhatsApp");
       setFollowUpNote(card.followUpNote || "");
       setFollowUpCompleted(Boolean(card.followUpCompleted));
+      setFollowUpEnabled(Boolean(card.followUpAt || card.followUpNote || card.followUpCompleted));
       setAccountingStatus(card.accountingStatus || "Not ready");
       setAccountingReference(card.accountingReference || "");
       setAccountingNotes(card.accountingNotes || "");
@@ -368,6 +370,9 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     await onUpdate(field);
   };
 
+  const customerNameReady = Boolean(requester.trim() || agencyName.trim());
+  const clientNeedReady = Boolean(leadNeed.trim() || description.trim());
+
   const isTicketDirty = card ? (
     requester !== (card.requester || "") ||
     destination !== (card.destination || "") ||
@@ -395,7 +400,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     leadBudget !== Number(card.leadBudget || 0) ||
     travelDates !== (card.travelDates || "") ||
     lossReason !== (card.lossReason || "") ||
-    followUpAt !== (card.followUpAt ? new Date(card.followUpAt).toISOString().slice(0, 16) : "") ||
+    (followUpEnabled ? followUpAt : "") !== (card.followUpAt ? new Date(card.followUpAt).toISOString().slice(0, 16) : "") ||
     followUpChannel !== (card.followUpChannel || "WhatsApp") ||
     followUpNote !== (card.followUpNote || "") ||
     followUpCompleted !== Boolean(card.followUpCompleted) ||
@@ -487,10 +492,10 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
         leadBudget,
         travelDates,
         lossReason,
-        followUpAt: followUpAt || null,
-        followUpChannel,
-        followUpNote,
-        followUpCompleted,
+        followUpAt: followUpEnabled ? followUpAt || null : null,
+        followUpChannel: followUpEnabled ? followUpChannel : "",
+        followUpNote: followUpEnabled ? followUpNote : "",
+        followUpCompleted: followUpEnabled ? followUpCompleted : false,
         accountingStatus,
         accountingReference,
         accountingNotes,
@@ -517,7 +522,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
   ].some((value) => String(value || "").trim().length > 0);
 
   const hasBookingWorkflowOverrides =
-    ticketSource !== "Agency" ||
+    ticketSource !== (card?.source || "Chat") ||
     ticketType !== "Booking request" ||
     ticketStatus !== "Requested" ||
     ticketPriority !== "Medium" ||
@@ -562,7 +567,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     setCoveringStatus((card.coveringStatus as "Requested" | "Paid by VCC" | "Invoiced to agency") || "Requested");
     setNetPaidToHotel(Number(card.netPaidToHotel || 0));
     setSellToAgency(Number(card.sellToAgency || 0));
-    setTicketSource(card.source || "Agency");
+    setTicketSource(card.source || "Chat");
     setTicketType(card.type || "Booking request");
     setTicketStatus(card.status || "Requested");
     setTicketPriority(card.priority || "Medium");
@@ -1054,11 +1059,14 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       ],
     },
   ];
+  // Only filled fields are worth showing; a wall of "-" made the card unreadable.
   const bookingDetailItems = bookingGroups.flatMap((group) =>
-    group.items.map((item) => ({
-      ...item,
-      group: group.title,
-    }))
+    group.items
+      .filter((item) => String(item.value || "").trim() && String(item.value).trim() !== "-")
+      .map((item) => ({
+        ...item,
+        group: group.title,
+      }))
   );
 
   const sidebarButtonClass =
@@ -1397,186 +1405,214 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
               )}
 
           {isEditingTicketFields && (
-            <div className="grid grid-cols-1 gap-3 rounded-[22px] border border-[#D9E5F4] bg-[#F8FBFF] p-4 md:grid-cols-2">
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Requester</label>
-                <Input
-                  value={requester}
-                  onChange={(e) => setRequester(e.target.value)}
-                  placeholder="Requester name or email"
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Destination</label>
-                <Input
-                  value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  placeholder="City or country the client is travelling to"
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Booking Ref</label>
-                <Input
-                  value={bookingRef}
-                  onChange={(e) => setBookingRef(e.target.value)}
-                  placeholder="System booking reference"
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Agency</label>
-                <Input value={agencyName} onChange={(e) => setAgencyName(e.target.value)} className="mt-1" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Hotel</label>
-                <Input value={hotelName} onChange={(e) => setHotelName(e.target.value)} className="mt-1" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Supplier</label>
-                <Input value={supplierName} onChange={(e) => setSupplierName(e.target.value)} className="mt-1" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Source</label>
-                <select value={ticketSource} onChange={(e) => setTicketSource(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                  {["Agency", "Supplier", "Hotel", "Email", "WhatsApp", "Portal", "Chat", "Phone", "API"].map((option) => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="md:col-span-2 rounded-[18px] border border-[#D9E5F4] bg-white p-3">
-                <div className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#64748B]">Sales workflow</div>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <label className="text-xs font-semibold text-[#64748B]">Sales stage
-                    <select value={salesStage} onChange={(e) => setSalesStage(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                      {["New", "Contacted", "Qualified", "Quoted", "Follow-up", "Won", "Lost"].map((option) => <option key={option}>{option}</option>)}
-                    </select>
-                  </label>
-                  <label className="text-xs font-semibold text-[#64748B]">Qualification
-                    <select value={qualificationStatus} onChange={(e) => setQualificationStatus(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                      {["Unqualified", "Qualified", "Not a fit"].map((option) => <option key={option}>{option}</option>)}
-                    </select>
-                  </label>
-                  <label className="text-xs font-semibold text-[#64748B]">What does the client need?
-                    <Input value={leadNeed} onChange={(e) => setLeadNeed(e.target.value)} className="mt-1" placeholder="Destination, package, preferences" />
-                  </label>
-                  <label className="text-xs font-semibold text-[#64748B]">Budget
-                    <Input type="number" min="0" value={leadBudget} onChange={(e) => setLeadBudget(Math.max(0, Number(e.target.value || 0)))} className="mt-1" placeholder="0" />
-                  </label>
-                  <label className="text-xs font-semibold text-[#64748B]">Travel dates
-                    <Input value={travelDates} onChange={(e) => setTravelDates(e.target.value)} className="mt-1" placeholder="e.g. 12-20 October" />
-                  </label>
-                  <label className="text-xs font-semibold text-[#64748B]">Lost reason
-                    <Input value={lossReason} onChange={(e) => setLossReason(e.target.value)} className="mt-1" placeholder="Only needed for lost leads" />
-                  </label>
-                  <label className="text-xs font-semibold text-[#64748B]">Follow-up date and time
-                    <Input type="datetime-local" value={followUpAt} onChange={(e) => setFollowUpAt(e.target.value)} className="mt-1" />
-                  </label>
-                  <label className="text-xs font-semibold text-[#64748B]">Follow-up channel
-                    <select value={followUpChannel} onChange={(e) => setFollowUpChannel(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                      {["WhatsApp", "Email", "Phone", "Other"].map((option) => <option key={option}>{option}</option>)}
-                    </select>
-                  </label>
-                  <label className="text-xs font-semibold text-[#64748B] md:col-span-2">Follow-up note
-                    <Input value={followUpNote} onChange={(e) => setFollowUpNote(e.target.value)} className="mt-1" placeholder="What should happen next?" />
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-[#486581] md:col-span-2">
-                    <input type="checkbox" checked={followUpCompleted} onChange={(e) => setFollowUpCompleted(e.target.checked)} />
-                    Follow-up completed
-                  </label>
+            <div className="rounded-[22px] border border-[#D9E5F4] bg-[#F8FBFF] p-4">
+              <div className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#64748B]">Basics</div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div>
+                  <label className="text-xs font-semibold text-[#64748B]">Customer name <span className="text-[#DC2626]">*</span></label>
+                  <Input dir="auto" value={requester} onChange={(e) => setRequester(e.target.value)} placeholder="Client name" className="mt-1" />
+                  {!customerNameReady && <div className="mt-1 text-xs text-[#DC2626]">The client name is required.</div>}
                 </div>
-              </div>
-              <div className="md:col-span-2 rounded-[18px] border border-[#D9E5F4] bg-white p-3">
-                <div className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-[#64748B]">Accounting handoff</div>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <label className="text-xs font-semibold text-[#64748B]">Accounting status
-                    <select value={accountingStatus} onChange={(e) => setAccountingStatus(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                      {["Not ready", "Ready for accounting", "Sent to accounting", "Paid", "Closed"].map((option) => <option key={option}>{option}</option>)}
-                    </select>
-                  </label>
-                  <label className="text-xs font-semibold text-[#64748B]">Invoice or accounting reference
-                    <Input value={accountingReference} onChange={(e) => setAccountingReference(e.target.value)} className="mt-1" placeholder="Invoice number" />
-                  </label>
-                  <label className="text-xs font-semibold text-[#64748B] md:col-span-2">Accounting notes
-                    <Input value={accountingNotes} onChange={(e) => setAccountingNotes(e.target.value)} className="mt-1" placeholder="Handoff details, payment terms, commission" />
-                  </label>
+                <div>
+                  <label className="text-xs font-semibold text-[#64748B]">Destination</label>
+                  <Input dir="auto" value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="City or country" className="mt-1" />
                 </div>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Type</label>
-                <select value={ticketType} onChange={(e) => setTicketType(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                  {["Booking request", "Rate request", "Reconfirmation", "Amendment", "Cancellation", "Service request"].map((option) => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Sales stage</label>
-                <select value={salesStage} onChange={(e) => setSalesStage(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                  {["New", "Contacted", "Qualified", "Quoted", "Follow-up", "Won", "Lost"].map((option) => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Priority</label>
-                <select value={ticketPriority} onChange={(e) => setTicketPriority(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                  {["Urgent", "High", "Medium", "Low"].map((option) => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Group</label>
-                <Input value={ticketGroup} onChange={(e) => setTicketGroup(e.target.value)} className="mt-1" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Payment status</label>
-                <select value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                  {TRAVEL_PAYMENT_STATUSES.map((option) => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Check-in</label>
-                <Input type="date" value={checkInDate} onChange={(e) => setCheckInDate(e.target.value)} className="mt-1" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Check-out</label>
-                <Input type="date" value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} className="mt-1" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Arrival date</label>
-                <Input type="date" value={arrivalDate} onChange={(e) => setArrivalDate(e.target.value)} className="mt-1" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Supplier confirmation no.</label>
-                <Input value={supplierConfirmationNumber} onChange={(e) => setSupplierConfirmationNumber(e.target.value)} className="mt-1" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Hotel confirmation no.</label>
-                <Input value={hotelConfirmationNumber} onChange={(e) => setHotelConfirmationNumber(e.target.value)} className="mt-1" />
-              </div>
-              <div>
-                <label className="text-xs font-semibold text-[#64748B]">Voucher no.</label>
-                <Input value={voucherNumber} onChange={(e) => setVoucherNumber(e.target.value)} className="mt-1" />
-              </div>
-              <div className="md:col-span-2">
-                <label className="text-xs font-semibold text-[#64748B]">Agent</label>
-                <select value={ticketAgent} onChange={(e) => setTicketAgent(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                  <option value="">Unassigned</option>
-                  {safeMembers.map((m) =>
-                    m.user ? (
-                      <option key={m.user._id} value={m.user._id}>
-                        {m.user.username}
-                      </option>
-                    ) : null
+                <div className="md:col-span-2">
+                  <label className="text-xs font-semibold text-[#64748B]">What does the client need? <span className="text-[#DC2626]">*</span></label>
+                  <Input dir="auto" value={leadNeed} onChange={(e) => setLeadNeed(e.target.value)} placeholder="Hotel in Madinah, 2 rooms, 7 people, 19-22 Dec" className="mt-1" />
+                  {!clientNeedReady && <div className="mt-1 text-xs text-[#DC2626]">Write what the client is asking for.</div>}
+                  {!leadNeed.trim() && clientNeedReady && (
+                    <div className="mt-1 text-xs text-[#7B8AA0]">Taken from the client message above.</div>
                   )}
-                </select>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#64748B]">Travel dates</label>
+                  <Input dir="auto" value={travelDates} onChange={(e) => setTravelDates(e.target.value)} placeholder="e.g. 19-22 December" className="mt-1" />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-[#64748B]">Budget</label>
+                  <Input type="number" min="0" dir="ltr" value={leadBudget || ""} onChange={(e) => setLeadBudget(Math.max(0, Number(e.target.value || 0)))} placeholder="0" className="mt-1" />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="text-xs font-semibold text-[#64748B]">Sales stage</label>
+                  <select value={salesStage} onChange={(e) => setSalesStage(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                    {["New", "Contacted", "Qualified", "Quoted", "Follow-up", "Won", "Lost"].map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </select>
+                </div>
+                {salesStage === "Lost" && (
+                  <div className="md:col-span-2">
+                    <label className="text-xs font-semibold text-[#64748B]">Why was it lost?</label>
+                    <Input dir="auto" value={lossReason} onChange={(e) => setLossReason(e.target.value)} placeholder="Price, dates, no answer..." className="mt-1" />
+                  </div>
+                )}
               </div>
-              <div className="md:col-span-2 flex items-center justify-end gap-2 pt-2">
+
+              <details className="mt-4 rounded-[18px] border border-[#D9E5F4] bg-white">
+                <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-[#14324B]">
+                  <span>More details</span>
+                  <span className="text-xs font-normal text-[#7B8AA0]">Supplier, source, follow-up, accounting, confirmations</span>
+                </summary>
+                <div className="border-t border-[#E3ECF8] p-4">
+                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7B8AA0]">Booking</div>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Agency</label>
+                      <Input dir="auto" value={agencyName} onChange={(e) => setAgencyName(e.target.value)} className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Hotel</label>
+                      <Input dir="auto" value={hotelName} onChange={(e) => setHotelName(e.target.value)} className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Supplier</label>
+                      <Input dir="auto" value={supplierName} onChange={(e) => setSupplierName(e.target.value)} className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Booking Ref</label>
+                      <Input dir="auto" value={bookingRef} onChange={(e) => setBookingRef(e.target.value)} placeholder="System booking reference" className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Check-in</label>
+                      <Input type="date" value={checkInDate} onChange={(e) => setCheckInDate(e.target.value)} className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Check-out</label>
+                      <Input type="date" value={checkOutDate} onChange={(e) => setCheckOutDate(e.target.value)} className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Arrival date</label>
+                      <Input type="date" value={arrivalDate} onChange={(e) => setArrivalDate(e.target.value)} className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Supplier confirmation no.</label>
+                      <Input dir="auto" value={supplierConfirmationNumber} onChange={(e) => setSupplierConfirmationNumber(e.target.value)} className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Hotel confirmation no.</label>
+                      <Input dir="auto" value={hotelConfirmationNumber} onChange={(e) => setHotelConfirmationNumber(e.target.value)} className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Voucher no.</label>
+                      <Input dir="auto" value={voucherNumber} onChange={(e) => setVoucherNumber(e.target.value)} className="mt-1" />
+                    </div>
+                  </div>
+
+                  <div className="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7B8AA0]">Workflow</div>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Source</label>
+                      <select value={ticketSource} onChange={(e) => setTicketSource(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                        {["Chat", "WhatsApp", "Email", "Phone", "Agency", "Supplier", "Hotel", "Portal", "API"].map((option) => (
+                          <option key={option} value={option}>{option}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Qualification</label>
+                      <select value={qualificationStatus} onChange={(e) => setQualificationStatus(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                        {["Unqualified", "Qualified", "Not a fit"].map((option) => (
+                          <option key={option} value={option}>{option}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Type</label>
+                      <select value={ticketType} onChange={(e) => setTicketType(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                        {["Booking request", "Rate request", "Reconfirmation", "Amendment", "Cancellation", "Service request"].map((option) => (
+                          <option key={option} value={option}>{option}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Priority</label>
+                      <select value={ticketPriority} onChange={(e) => setTicketPriority(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                        {["Urgent", "High", "Medium", "Low"].map((option) => (
+                          <option key={option} value={option}>{option}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Group</label>
+                      <Input dir="auto" value={ticketGroup} onChange={(e) => setTicketGroup(e.target.value)} className="mt-1" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Payment status</label>
+                      <select value={paymentStatus} onChange={(e) => setPaymentStatus(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                        {TRAVEL_PAYMENT_STATUSES.map((option) => (
+                          <option key={option} value={option}>{option}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-xs font-semibold text-[#64748B]">Agent</label>
+                      <select value={ticketAgent} onChange={(e) => setTicketAgent(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                        <option value="">Unassigned</option>
+                        {safeMembers.map((m) =>
+                          m.user ? (
+                            <option key={m.user._id} value={m.user._id}>
+                              {m.user.username}
+                            </option>
+                          ) : null
+                        )}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7B8AA0]">Follow-up</div>
+                  <label className="flex items-center gap-2 text-sm text-[#486581]">
+                    <input type="checkbox" checked={followUpEnabled} onChange={(e) => setFollowUpEnabled(e.target.checked)} />
+                    Follow up this lead
+                  </label>
+                  {followUpEnabled && (
+                    <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                      <div>
+                        <label className="text-xs font-semibold text-[#64748B]">Follow-up date and time</label>
+                        <Input type="datetime-local" value={followUpAt} onChange={(e) => setFollowUpAt(e.target.value)} className="mt-1" />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold text-[#64748B]">Follow-up channel</label>
+                        <select value={followUpChannel} onChange={(e) => setFollowUpChannel(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                          {["WhatsApp", "Email", "Phone", "Other"].map((option) => (
+                            <option key={option} value={option}>{option}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="md:col-span-2">
+                        <label className="text-xs font-semibold text-[#64748B]">Follow-up note</label>
+                        <Input dir="auto" value={followUpNote} onChange={(e) => setFollowUpNote(e.target.value)} placeholder="What should happen next?" className="mt-1" />
+                      </div>
+                      <label className="flex items-center gap-2 text-sm text-[#486581] md:col-span-2">
+                        <input type="checkbox" checked={followUpCompleted} onChange={(e) => setFollowUpCompleted(e.target.checked)} />
+                        Follow-up completed
+                      </label>
+                    </div>
+                  )}
+
+                  <div className="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7B8AA0]">Accounting handoff</div>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Accounting status</label>
+                      <select value={accountingStatus} onChange={(e) => setAccountingStatus(e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                        {["Not ready", "Ready for accounting", "Sent to accounting", "Paid", "Closed"].map((option) => (
+                          <option key={option} value={option}>{option}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-[#64748B]">Invoice or accounting reference</label>
+                      <Input dir="auto" value={accountingReference} onChange={(e) => setAccountingReference(e.target.value)} placeholder="Invoice number" className="mt-1" />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="text-xs font-semibold text-[#64748B]">Accounting notes</label>
+                      <Input dir="auto" value={accountingNotes} onChange={(e) => setAccountingNotes(e.target.value)} placeholder="Handoff details, payment terms, commission" className="mt-1" />
+                    </div>
+                  </div>
+                </div>
+              </details>
+
+              <div className="mt-4 flex items-center justify-end gap-2">
                 <Button
                   variant="ghost"
                   size="sm"
@@ -1590,7 +1626,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
                 <Button
                   size="sm"
                   onClick={handleSaveTicketFields}
-                  disabled={!isTicketDirty || isSavingTicketFields}
+                  disabled={!isTicketDirty || isSavingTicketFields || !customerNameReady || !clientNeedReady}
                   className="rounded-2xl bg-[#2063E9] px-4 text-white hover:bg-[#164FC0]"
                 >
                   {isSavingTicketFields ? "Saving..." : "Save"}

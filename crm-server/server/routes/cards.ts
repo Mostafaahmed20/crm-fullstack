@@ -146,7 +146,7 @@ router.post("/", boardAuth("guest"), async (req: BoardAuthRequest, res: Response
     const creator = await User.findById(req.userId);
 
     let nextBookingRef = String(bookingRef || "").trim();
-    const nextSource = String(source || "Agency").trim();
+    const nextSource = String(source || "Chat").trim();
     if (!nextBookingRef && shouldAutoGenerateCaseRef(nextSource)) {
       nextBookingRef = await generateCaseReference();
       req.log?.info(

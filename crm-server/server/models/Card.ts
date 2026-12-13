@@ -237,7 +237,7 @@ const cardSchema = new mongoose.Schema<ICard>(
     priority: { type: String, default: "Medium" },
     group: { type: String, default: "Operations" },
     agent: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
-    source: { type: String, default: "Agency" },
+    source: { type: String, default: "Chat" },
     salesStage: { type: String, enum: ["New", "Contacted", "Qualified", "Quoted", "Follow-up", "Won", "Lost"], default: "New" },
     qualificationStatus: { type: String, enum: ["Unqualified", "Qualified", "Not a fit"], default: "Unqualified" },
     leadNeed: { type: String, default: "" },

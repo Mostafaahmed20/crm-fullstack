@@ -951,7 +951,7 @@ export default function TicketsInbox() {
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <div className="truncate text-sm font-medium text-[#2063E9]">{cardCustomerName(ticket.card) || formatRequesterName(ticket.card.requester)}</div>
-                            <div className="mt-1 line-clamp-2 text-base font-semibold leading-snug text-[#102A43]">{cardDisplayTitle(ticket.card)}</div>
+                            <div dir="auto" className="mt-1 line-clamp-2 text-base font-semibold leading-snug text-[#102A43]">{cardDisplayTitle(ticket.card)}</div>
                           </div>
                           <div className="shrink-0 text-xs text-[#6B7C93]">{formatAge((ticket.card as any).createdAt)}</div>
                         </div>
@@ -1064,7 +1064,7 @@ export default function TicketsInbox() {
                         <div className="flex items-start gap-3">
                           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#5D748A] text-white"><Mail className="h-5 w-5" /></div>
                           <div className="min-w-0">
-                            <h1 className="text-xl font-semibold leading-snug tracking-tight text-[#102A43]">{cardDisplayTitle(selectedTicket.card)}</h1>
+                            <h1 dir="auto" className="text-xl font-semibold leading-snug tracking-tight text-[#102A43]">{cardDisplayTitle(selectedTicket.card)}</h1>
                             <div className="mt-1 text-sm text-[#486581]">{cardCustomerName(selectedTicket.card) || formatRequesterName(selectedTicket.card.requester)}</div>
                           </div>
                         </div>
@@ -1094,7 +1094,7 @@ export default function TicketsInbox() {
                           <span>-</span>
                           <span>{formatDateTime(selectedCreatedAt)}</span>
                         </div>
-                        <div className="mt-4 whitespace-pre-wrap text-[17px] leading-8 text-[#102A43]">
+                        <div dir="auto" className="mt-4 whitespace-pre-wrap text-[17px] leading-8 text-[#102A43]">
                           {selectedTicket.card.description?.trim() || selectedTicket.card.title}
                         </div>
                       </div>

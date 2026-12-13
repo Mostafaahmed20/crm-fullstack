@@ -35,7 +35,8 @@ export function cardCustomerName(card: CardTitleSource): string {
 
 export function cardTravelDateLabel(card: CardTitleSource): string {
   const explicit = clean(card.travelDates);
-  if (explicit) return explicit;
+  // Free text like "19-22 December" reverses to "22-19" inside Arabic text, so it is isolated too.
+  if (explicit) return isolateDirection(explicit);
   const checkIn = shortDate(card.checkInDate);
   const checkOut = shortDate(card.checkOutDate);
   if (checkIn && checkOut) return isolateDirection(`${checkIn} – ${checkOut}`);
