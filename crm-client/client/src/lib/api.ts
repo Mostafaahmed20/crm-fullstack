@@ -1584,6 +1584,8 @@ export const listApi = {
 export type CardCreateData = {
   title: string;
   description?: string;
+  customerPhone?: string;
+  customerEmail?: string;
   bookingRef?: string;
   agencyName?: string;
   destination?: string;
@@ -2053,6 +2055,8 @@ export type Card = {
   subject?: string;
   /** Sale created from this request, when an accepted quotation became an order. */
   orderId?: string | null;
+  customerPhone?: string;
+  customerEmail?: string;
   requester?: string;
   bookingRef?: string;
   agencyName?: string;
@@ -2114,6 +2118,8 @@ export type CardUpdateData = {
   title?: string;
   subject?: string;
   requester?: string;
+  customerPhone?: string;
+  customerEmail?: string;
   bookingRef?: string;
   agencyName?: string;
   destination?: string;

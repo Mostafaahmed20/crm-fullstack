@@ -129,6 +129,7 @@ router.post("/", boardAuth("guest"), async (req: BoardAuthRequest, res: Response
     const boardId = req.params.boardId as string;
     const {
       title, description, bookingRef, agencyName, hotelName, source, type,
+      customerPhone, customerEmail,
       checkInDate, checkOutDate, arrivalDate, destination, travelerCount, travelServices,
       salesStage, qualificationStatus, leadNeed, leadBudget, travelDates, lossReason,
       followUpAt, followUpChannel, followUpNote, followUpCompleted,
@@ -156,6 +157,8 @@ router.post("/", boardAuth("guest"), async (req: BoardAuthRequest, res: Response
       title,
       subject: title,
       requester: creator?.username || creator?.email || "",
+      customerPhone: String(customerPhone || "").trim(),
+      customerEmail: String(customerEmail || "").trim().toLowerCase(),
       bookingRef: nextBookingRef,
       agencyName: agencyName || "",
       destination: String(destination || "").trim(),

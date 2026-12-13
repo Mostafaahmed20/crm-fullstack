@@ -129,12 +129,12 @@ function findBoard(boardCatalog: BoardCatalogItem[], boardId: string) {
   return boardCatalog.find((entry) => entry.board._id === boardId) || null;
 }
 
-function getDefaultBoardId(boardCatalog: BoardCatalogItem[], preferredBoardId?: string) {
+export function getDefaultBoardId(boardCatalog: BoardCatalogItem[], preferredBoardId?: string) {
   if (preferredBoardId && boardCatalog.some((entry) => entry.board._id === preferredBoardId)) return preferredBoardId;
   return boardCatalog[0]?.board._id || "";
 }
 
-function getDefaultListId(boardCatalog: BoardCatalogItem[], boardId: string) {
+export function getDefaultListId(boardCatalog: BoardCatalogItem[], boardId: string) {
   const lists = findBoard(boardCatalog, boardId)?.lists || [];
   const preferred = lists.find((list) => /new|open|intake|request/i.test(String(list.title || ""))) || lists[0];
   return preferred?._id || "";

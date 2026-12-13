@@ -5,6 +5,9 @@ export interface ICard extends Document {
   title: string;
   subject?: string;
   requester?: string;
+  /** Customer contact captured from the lead message, used to match or create the client profile. */
+  customerPhone?: string;
+  customerEmail?: string;
   bookingRef?: string;
   agencyName?: string;
   destination?: string;
@@ -185,6 +188,8 @@ const cardSchema = new mongoose.Schema<ICard>(
     title: { type: String, required: true },
     subject: { type: String, default: "" },
     requester: { type: String, default: "" },
+    customerPhone: { type: String, default: "", trim: true },
+    customerEmail: { type: String, default: "", trim: true, lowercase: true },
     bookingRef: { type: String, default: "" },
     agencyName: { type: String, default: "" },
     destination: { type: String, default: "" },

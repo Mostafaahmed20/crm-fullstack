@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
-import FreshdeskNewLauncher, { type BoardCatalogItem } from "@/components/FreshdeskNewLauncher";
+import FreshdeskNewLauncher, { getDefaultBoardId, getDefaultListId, type BoardCatalogItem } from "@/components/FreshdeskNewLauncher";
 import SidebarRail from "@/components/SidebarRail";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,7 @@ import {
 } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 import { isGlobalAdmin } from "@/lib/authz";
+import { parseLeadMessage } from "@/lib/leadParser";
 import {
   ArrowUpDown,
   CheckCircle2,
@@ -139,6 +140,9 @@ export default function TicketsInbox() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const [tickets, setTickets] = useState<TicketItem[]>([]);
   const [orderSummaries, setOrderSummaries] = useState<Record<string, OrderCardSummary>>({});
+  const [quickAddText, setQuickAddText] = useState("");
+  const [quickAddSaving, setQuickAddSaving] = useState(false);
+  const [quickAddMessage, setQuickAddMessage] = useState("");
 
   useEffect(() => {
     const cardIds = tickets.map((ticket) => ticket.card._id).filter(Boolean);
@@ -414,6 +418,42 @@ export default function TicketsInbox() {
     setTickets((prev) => prev.map((ticket) => (
       ticket.card._id === cardId ? { ...ticket, card } : ticket
     )));
+  };
+
+  const handleQuickAdd = async () => {
+    const raw = quickAddText.trim();
+    if (!raw || quickAddSaving) return;
+
+    const boardId = getDefaultBoardId(boardCatalog, boardFilter !== "all" ? boardFilter : undefined);
+    const listId = getDefaultListId(boardCatalog, boardId);
+    if (!boardId || !listId) {
+      setQuickAddMessage("Add a board and a list first, then try again.");
+      return;
+    }
+
+    const parsed = parseLeadMessage(raw);
+    const requestLine = parsed.request.split("\n").map((line) => line.trim()).find(Boolean) || "";
+    const title = (requestLine || parsed.name).slice(0, 90);
+
+    setQuickAddSaving(true);
+    try {
+      await cardApi.create(boardId, listId, {
+        title,
+        description: parsed.request,
+        agencyName: parsed.name,
+        customerPhone: parsed.phone,
+        source: "respond.io",
+        type: "Booking request",
+      });
+      await loadTickets();
+      setQuickAddText("");
+      setQuickAddMessage("تمت إضافة الكارت");
+      window.setTimeout(() => setQuickAddMessage(""), 4000);
+    } catch (error) {
+      setQuickAddMessage("Could not add the card. Try again.");
+    } finally {
+      setQuickAddSaving(false);
+    }
   };
 
   const handleNewTicketCreated = ({ boardId, listId, card }: { boardId: string; listId: string; card: Card }) => {
@@ -717,6 +757,40 @@ export default function TicketsInbox() {
             </div>
           </div>
         </header>
+
+        <div className="border-b border-[#D9E5F4] bg-[#F8FBFF] px-6 py-3">
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-semibold text-[#102A43]">Quick add lead</div>
+              <div className="text-xs text-[#829AB1]">Enter to save · Shift+Enter for a new line</div>
+            </div>
+            <Textarea
+              value={quickAddText}
+              onChange={(e) => setQuickAddText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void handleQuickAdd();
+                }
+              }}
+              placeholder="الصق رسالة العميل من respond.io وأنا أطلع الاسم والرقم"
+              dir="auto"
+              disabled={quickAddSaving}
+              className="min-h-[64px] rounded-2xl border-[#D9E5F4] bg-white text-sm shadow-none"
+            />
+            <div className="flex items-center justify-between gap-3">
+              <div className="text-xs text-[#0F8A5F]">{quickAddMessage}</div>
+              <Button
+                size="sm"
+                onClick={() => void handleQuickAdd()}
+                disabled={!quickAddText.trim() || quickAddSaving}
+                className="rounded-2xl bg-[#2063E9] text-white hover:bg-[#164FC0]"
+              >
+                {quickAddSaving ? "Adding..." : "Add lead"}
+              </Button>
+            </div>
+          </div>
+        </div>
 
         <div className="border-b border-[#D9E5F4] bg-white px-6 py-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
