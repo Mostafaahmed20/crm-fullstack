@@ -154,7 +154,6 @@ export default function OrdersWorkspace() {
   const [newTravelerDrafts, setNewTravelerDrafts] = useState<Record<string, { firstName: string; lastName: string }>>({});
   const [showTravelerFormByOrder, setShowTravelerFormByOrder] = useState<Record<string, boolean>>({});
   const [accountingReadiness, setAccountingReadiness] = useState<Record<string, { ready: boolean; blockers: string[] }>>({});
-  const [accountingReferenceDraft, setAccountingReferenceDraft] = useState("");
   const [packageFormOpen, setPackageFormOpen] = useState<Record<string, boolean>>({});
   const [savingPackageId, setSavingPackageId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -881,7 +880,7 @@ export default function OrdersWorkspace() {
       const response = await fetch(`${API_URL}/api/orders/${order._id}/accounting/${step}`, {
         method: "POST",
         headers: orderHeaders(),
-        body: JSON.stringify(step === "receive" ? { accountingReference: accountingReferenceDraft.trim() } : step === "close" ? { accountingReference: accountingReferenceDraft.trim() } : {}),
+        body: JSON.stringify({}),
       });
       if (!response.ok) {
         const body = await response.json().catch(() => null);
@@ -899,7 +898,6 @@ export default function OrdersWorkspace() {
         amountPaid: result.order.amountPaid ?? item.amountPaid,
         balance: result.order.balance ?? item.balance,
       } : item));
-      if (step === "receive" || step === "close") setAccountingReferenceDraft("");
       await loadAccountingReadiness(order._id);
       if (step === "receive" || step === "close") await loadOrders();
       toast.success(step === "handoff" ? "Sale handed to accounting" : step === "receive" ? "Accounting receipt recorded" : "Sale closed");
@@ -1489,9 +1487,9 @@ export default function OrdersWorkspace() {
                     </Button>
                   )}
                   {selectedOrder.accountingStatus === "sent" && canWorkflow("accounting") && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <Input value={accountingReferenceDraft} onChange={(event) => setAccountingReferenceDraft(event.target.value)} placeholder="Accounting reference (optional — generated automatically)" className="h-9" />
+                    <div className="mt-3">
                       <Button type="button" size="sm" disabled={actionSaving} onClick={() => void advanceAccounting(selectedOrder, "receive")}>Receive from sales</Button>
+                      <div className="mt-1 text-xs text-slate-500">The accounting reference is generated automatically (ACC-&lt;order number&gt;).</div>
                     </div>
                   )}
                   {selectedOrder.accountingStatus === "received" && canWorkflow("accounting") && (

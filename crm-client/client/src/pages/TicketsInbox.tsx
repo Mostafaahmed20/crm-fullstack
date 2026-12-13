@@ -393,6 +393,9 @@ export default function TicketsInbox() {
       .sort((left, right) => left.username.localeCompare(right.username));
   }, [selectedTicket]);
 
+  // A sale that is already won or lost is closed; its case actions are done.
+  const saleIsClosed = ["Won", "Lost"].includes(String(selectedTicket?.card.salesStage || ""));
+
   const selectedTickets = useMemo(
     () => filteredTickets.filter((ticket) => selectedIds.has(ticket.card._id)),
     [filteredTickets, selectedIds]
@@ -1023,8 +1026,9 @@ export default function TicketsInbox() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-2">
                       <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => document.getElementById("case-note-composer")?.focus()}><Reply className="mr-1 h-4 w-4" />Add note</Button>
-                      <Button size="sm" className="rounded-2xl bg-[#17B897] text-white hover:bg-[#12967C]" onClick={() => handleCloseSale(selectedTicket)}>Close sale</Button>
-                      <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => handleSendToAccounting(selectedTicket)}>Send to accounting</Button>
+                      <Button size="sm" className="rounded-2xl bg-[#17B897] text-white hover:bg-[#12967C]" disabled={saleIsClosed} title={saleIsClosed ? "This sale is closed. Reopen it with an amendment to change it." : undefined} onClick={() => handleCloseSale(selectedTicket)}>Close sale</Button>
+                      <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" disabled={saleIsClosed} title={saleIsClosed ? "This sale is closed. Reopen it with an amendment to change it." : undefined} onClick={() => handleSendToAccounting(selectedTicket)}>Send to accounting</Button>
+                      {saleIsClosed && <span className="self-center text-xs text-[#829AB1]">This sale is closed</span>}
                     </div>
                     <div className="flex items-center gap-2">
                       <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => setLocation(`/board/${selectedTicket.board._id}?card=${selectedTicket.card._id}`)}><ExternalLink className="mr-1 h-4 w-4" />Pipeline</Button>
@@ -1065,18 +1069,18 @@ export default function TicketsInbox() {
                           </div>
                         </div>
                         <div className="mt-3 flex flex-wrap items-center gap-2">
-                          <span className="rounded-full bg-[#DDF7EA] px-3 py-1 text-xs font-semibold text-[#0F8A5F]">{selectedTicket.card.salesStage || "New"}</span>
-                          <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${getPriorityPill(selectedTicket.card.priority)}`}>{selectedTicket.card.priority || "Medium"}</span>
-                          {selectedTicket.card.customerPhone ? (
-                            <>
-                              <span dir="ltr" className="rounded-full bg-[#F1F5F9] px-3 py-1 text-xs font-medium text-[#334155]">{selectedTicket.card.customerPhone}</span>
-                              <a href={whatsappLink(selectedTicket.card.customerPhone)} target="_blank" rel="noreferrer" className="rounded-full border border-[#D9E5F4] px-3 py-1 text-xs font-semibold text-[#0F8A5F] hover:bg-[#F0FDF4]">WhatsApp</a>
-                              <a href={callLink(selectedTicket.card.customerPhone)} className="rounded-full border border-[#D9E5F4] px-3 py-1 text-xs font-semibold text-[#2063E9] hover:bg-[#F6FAFF]">Call</a>
-                            </>
-                          ) : null}
+                          <span className="whitespace-nowrap rounded-full bg-[#DDF7EA] px-3 py-1 text-xs font-semibold text-[#0F8A5F]">{selectedTicket.card.salesStage || "New"}</span>
+                          <span className={`whitespace-nowrap rounded-full border px-3 py-1 text-xs font-semibold ${getPriorityPill(selectedTicket.card.priority)}`}>{selectedTicket.card.priority || "Medium"}</span>
+                          <span className="whitespace-nowrap rounded-full bg-[#F1F5F9] px-3 py-1 text-xs font-semibold text-[#486581]">{saleIsClosed ? "Closed" : "Open"}</span>
                         </div>
+                        {selectedTicket.card.customerPhone ? (
+                          <div className="mt-2 flex flex-nowrap items-center gap-2">
+                            <span dir="ltr" className="whitespace-nowrap rounded-full bg-[#F1F5F9] px-3 py-1 text-xs font-medium text-[#334155]">{selectedTicket.card.customerPhone}</span>
+                            <a href={whatsappLink(selectedTicket.card.customerPhone)} target="_blank" rel="noreferrer" className="whitespace-nowrap rounded-full border border-[#D9E5F4] px-3 py-1 text-xs font-semibold text-[#0F8A5F] hover:bg-[#F0FDF4]">WhatsApp</a>
+                            <a href={callLink(selectedTicket.card.customerPhone)} className="whitespace-nowrap rounded-full border border-[#D9E5F4] px-3 py-1 text-xs font-semibold text-[#2063E9] hover:bg-[#F6FAFF]">Call</a>
+                          </div>
+                        ) : null}
                       </div>
-                      <div className="shrink-0 text-lg font-medium text-[#102A43]">{["Won", "Lost"].includes(String(selectedTicket.card.salesStage || "")) ? "Closed" : "Open"}</div>
                     </div>
 
                     <div className="mt-8 flex items-start gap-4">
@@ -1144,13 +1148,24 @@ export default function TicketsInbox() {
                           <div className="rounded-[24px] border border-[#D9E5F4] bg-white p-4">
                             <div className="flex items-start gap-3">
                               <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#FFECB0] text-sm font-semibold text-[#9A6700]">
-                                {formatRequesterName(selectedTicket.card.requester).charAt(0).toUpperCase()}
+                                {(cardCustomerName(selectedTicket.card) || formatRequesterName(selectedTicket.card.requester)).charAt(0).toUpperCase()}
                               </div>
                               <div className="min-w-0">
-                                <div className="text-xl font-semibold text-[#1E5ED8]">{formatRequesterName(selectedTicket.card.requester)}</div>
-                                <div className="mt-1 text-sm text-[#486581]">{compact(selectedTicket.card.agencyName)}</div>
+                                <div className="text-xl font-semibold text-[#1E5ED8]">{cardCustomerName(selectedTicket.card) || formatRequesterName(selectedTicket.card.requester)}</div>
+                                {compact(selectedTicket.card.agencyName) && compact(selectedTicket.card.agencyName) !== cardCustomerName(selectedTicket.card) ? (
+                                  <div className="mt-1 text-sm text-[#486581]">{compact(selectedTicket.card.agencyName)}</div>
+                                ) : null}
                               </div>
                             </div>
+                            {selectedTicket.card.customerPhone ? (
+                              <div className="mt-4 flex flex-nowrap items-center gap-2">
+                                <span dir="ltr" className="whitespace-nowrap rounded-full bg-[#F1F5F9] px-3 py-1 text-xs font-medium text-[#334155]">{selectedTicket.card.customerPhone}</span>
+                                <a href={whatsappLink(selectedTicket.card.customerPhone)} target="_blank" rel="noreferrer" className="whitespace-nowrap rounded-full border border-[#D9E5F4] px-3 py-1 text-xs font-semibold text-[#0F8A5F] hover:bg-[#F0FDF4]">WhatsApp</a>
+                                <a href={callLink(selectedTicket.card.customerPhone)} className="whitespace-nowrap rounded-full border border-[#D9E5F4] px-3 py-1 text-xs font-semibold text-[#2063E9] hover:bg-[#F6FAFF]">Call</a>
+                              </div>
+                            ) : (
+                              <div className="mt-4 text-xs text-[#829AB1]">No phone number saved. Add one from the card edit form.</div>
+                            )}
                             <div className="mt-5 space-y-4 text-sm">
                               <SidebarInfo label="Email" value={selectedTicket.card.requester?.includes("@") ? selectedTicket.card.requester : "-"} />
                               <SidebarInfo label="Hotel" value={selectedTicket.card.hotelName} />
