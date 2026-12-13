@@ -9,10 +9,25 @@ import { Order, calculateOrderSupplierCost } from "../models/Order.js";
 import { OrderFulfillment } from "../models/OrderFulfillment.js";
 import { OrderTraveler } from "../models/OrderTraveler.js";
 import { ensureCustomerProfileForCard } from "../lib/customerProfile.js";
+import { TravelService } from "../models/TravelService.js";
 import { nextOrderNumber, nextReservationReference } from "../models/Counter.js";
 
 const router = Router({ mergeParams: true });
 router.use(authMiddleware, requireVerifiedEmail, boardAuth("guest"));
+
+const SERVICE_PRODUCT_TYPE: Record<string, "flight" | "hotel" | "package" | "transfer" | "insurance" | "activity" | "other"> = {
+  Flight: "flight",
+  Hotel: "hotel",
+  Transfer: "transfer",
+  Tour: "activity",
+  Activity: "activity",
+  Insurance: "insurance",
+  Transportation: "transfer",
+  Visa: "other",
+  Guide: "other",
+  Cruise: "other",
+  Other: "other",
+};
 
 async function getRequest(cardId: string, boardId: string) {
   const card = await Card.findById(cardId).populate("list", "board");
@@ -166,7 +181,7 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
     card.reservationRef = await nextReservationReference();
     await card.save();
   }
-  const items = quotation.lines.map((line) => ({
+  const quotationItems = quotation.lines.map((line) => ({
     productType: ({ Flight: "flight", Hotel: "hotel", Tour: "activity", Transfer: "transfer", Other: "other" } as const)[line.serviceType],
     description: line.description.trim() || line.serviceType,
     quantity: Math.max(1, Number(line.quantity || 1)),
@@ -176,6 +191,26 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
     status: "draft",
     metadata: { supplierName: line.supplierName || "", quotationVersion: quotation.version },
   }));
+
+  // The sale is built from the accepted quote AND the services captured on the request.
+  // A service that is already priced in the quote (same title) is not counted twice.
+  const travelServices = await TravelService.find({ card: card._id, status: { $ne: "Cancelled" } }).sort({ createdAt: 1 });
+  const quotedTitles = new Set(
+    quotation.lines.map((line) => String(line.description || "").trim().toLowerCase()).filter(Boolean)
+  );
+  const serviceItems = travelServices
+    .filter((service) => !quotedTitles.has(String(service.title || "").trim().toLowerCase()))
+    .map((service) => ({
+      productType: SERVICE_PRODUCT_TYPE[String(service.type)] || "other",
+      description: service.title,
+      quantity: 1,
+      salePrice: Number(service.sellingPrice || 0),
+      supplierCost: Number(service.netCost || 0),
+      estimatedSupplierCost: Number(service.netCost || 0),
+      status: "draft",
+      metadata: { supplierName: service.supplierName || "", source: "travel_service" },
+    }));
+  const items = [...quotationItems, ...serviceItems];
   const saleSubtotal = items.reduce((sum, item) => sum + item.salePrice * item.quantity, 0);
 
   try {
