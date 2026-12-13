@@ -1776,38 +1776,9 @@ export const quotationApi = {
   },
 };
 
-export type TravelServiceType = "Flight" | "Hotel" | "Transfer" | "Tour" | "Activity" | "Transportation" | "Visa" | "Insurance" | "Guide" | "Cruise" | "Other";
-export type TravelService = {
-  _id: string;
-  type: TravelServiceType;
-  title: string;
-  supplierName?: string;
-  pricingSource?: string;
-  supplierReference?: string;
-  currency: string;
-  netCost: number;
-  sellingPrice: number;
-  profit: number;
-  marginPercent: number;
-  status: "Requested" | "Quoted" | "Optioned" | "Confirmed" | "Cancelled";
-  details: Record<string, unknown>;
-  notes?: string;
-};
-
-export const travelServiceApi = {
-  list: async (boardId: string, cardId: string) => {
-    const response = await fetch(`${API_URL}/api/boards/${boardId}/requests/${cardId}/services`, { headers: getAuthHeaders() });
-    return handleResponse<TravelService[]>(response);
-  },
-  create: async (boardId: string, cardId: string, data: Omit<TravelService, "_id" | "profit" | "marginPercent">) => {
-    const response = await fetch(`${API_URL}/api/boards/${boardId}/requests/${cardId}/services`, { method: "POST", headers: getAuthHeaders(), body: JSON.stringify(data) });
-    return handleResponse<TravelService>(response);
-  },
-  remove: async (boardId: string, cardId: string, serviceId: string) => {
-    const response = await fetch(`${API_URL}/api/boards/${boardId}/requests/${cardId}/services/${serviceId}`, { method: "DELETE", headers: getAuthHeaders() });
-    if (!response.ok) throw new Error((await response.json().catch(() => ({ message: "Could not remove service" }))).message);
-  },
-};
+// Travel services moved to features/travel-services; kept here so older imports keep working.
+export type { TravelService, TravelServiceType, TravelServiceInput } from "@/features/travel-services/api";
+export { travelServiceApi } from "@/features/travel-services/api";
 
 // Order summaries for cases (cards) that already have a sale
 export type OrderCardSummary = {

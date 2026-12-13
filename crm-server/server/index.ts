@@ -24,7 +24,7 @@ import adminReportsRoutes from "./routes/adminReports.js";
 import auditRoutes from "./routes/audit.js";
 import dailyOpsRoutes from "./routes/dailyOps.js";
 import quotationRoutes from "./routes/quotations.js";
-import travelServiceRoutes from "./routes/travelServices.js";
+import travelServiceRoutes from "./modules/travel-services/travelServices.routes.js";
 import supplierRoutes from "./routes/suppliers.js";
 import orderRoutes from "./routes/orders.js";
 import orderPhase2Routes from "./routes/orderPhase2.js";
