@@ -89,6 +89,13 @@ export type OrderCardSummary = {
   paid: number;
   pendingAmount: number;
   balance: number;
+  /** Derived from the sale's payments: unpaid / partially_paid / paid. */
+  paymentStatus?: "unpaid" | "partially_paid" | "paid";
+  verifiedPaid?: number;
+  pendingPaid?: number;
+  balanceDue?: number;
+  coveringStatus?: string;
+  netPaidToHotel?: number;
   nextPaymentDueAt: string | null;
 };
 

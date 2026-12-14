@@ -8,6 +8,7 @@ import { writeAuditEvent } from "../lib/audit.js";
 
 import { findAccessibleOrder, getAccessibleOrderFilter, orderActor } from "../lib/orderAccess.js";
 import { describeLedgerDerivedOrderFields, getLedgerDerivedOrderFields } from "../lib/orderFinancialInput.js";
+import { getOrderPaymentState } from "../lib/orderPaymentState.js";
 import { nextOrderNumber, nextReservationReference } from "../models/Counter.js";
 
 const router = Router();
@@ -63,21 +64,23 @@ router.get("/", async (req: AuthRequest, res: Response) => {
   const paymentDocs = orders.length
     ? await OrderPayment.find({ orderId: { $in: orders.map((order) => order._id) } }).select("orderId amount status").lean()
     : [];
-  const paymentSummaryByOrder = new Map<string, { paid: number; refunded: number; pending: number; hasPayments: boolean }>();
+  const paymentsByOrder = new Map<string, Array<{ amount: number; status: string }>>();
   for (const payment of paymentDocs) {
     const key = String(payment.orderId);
-    const current = paymentSummaryByOrder.get(key) || { paid: 0, refunded: 0, pending: 0, hasPayments: false };
-    const totals = calculateOrderPaymentTotals([{ amount: payment.amount, status: payment.status }]);
-    current.paid += totals.paid;
-    current.refunded += totals.refunded;
-    current.pending += totals.pending;
-    current.hasPayments = true;
-    paymentSummaryByOrder.set(key, current);
+    const list = paymentsByOrder.get(key) || [];
+    list.push({ amount: Number(payment.amount || 0), status: String(payment.status || "pending") });
+    paymentsByOrder.set(key, list);
   }
-  res.json(orders.map((order) => ({
-    ...order.toObject(),
-    paymentSummary: paymentSummaryByOrder.get(String(order._id)) || { paid: 0, refunded: 0, pending: 0, hasPayments: false },
-  })));
+  res.json(orders.map((order) => {
+    const payments = paymentsByOrder.get(String(order._id)) || [];
+    const totals = calculateOrderPaymentTotals(payments);
+    return {
+      ...order.toObject(),
+      paymentSummary: { paid: totals.paid, refunded: totals.refunded, pending: totals.pending, hasPayments: payments.length > 0 },
+      // The payment state is derived on every read, so it can never disagree with the payments.
+      payment: getOrderPaymentState(order, payments),
+    };
+  }));
 });
 
 router.get("/supplier-payables", async (req: AuthRequest, res: Response) => {
@@ -155,8 +158,7 @@ router.get("/card-summaries", async (req: AuthRequest, res: Response) => {
 
   const items = orders.map((order) => {
     const payments = paymentDocs.filter((payment) => String(payment.orderId) === String(order._id));
-    const totals = calculateOrderPaymentTotals(payments.map((payment) => ({ amount: payment.amount, status: payment.status })));
-    const balance = Number(order.balance || 0);
+    const payment = getOrderPaymentState(order, payments.map((entry) => ({ amount: Number(entry.amount || 0), status: String(entry.status || "pending") })));
     return {
       cardId: String(order.sourceCardId || ""),
       orderId: String(order._id),
@@ -168,13 +170,18 @@ router.get("/card-summaries", async (req: AuthRequest, res: Response) => {
       servicesTotal: Number(order.customerTotal || 0),
       totalCost: Number(order.totalCost || 0),
       grossMargin: Number(order.grossMargin || 0),
-      paid: totals.paid,
-      pendingAmount: totals.pending,
-      balance,
+      paid: payment.verifiedPaid,
+      pendingAmount: payment.pendingPaid,
+      // One meaning: what is still owed with no payment recorded against it.
+      balance: payment.balanceDue,
+      paymentStatus: payment.paymentStatus,
+      verifiedPaid: payment.verifiedPaid,
+      pendingPaid: payment.pendingPaid,
+      balanceDue: payment.balanceDue,
       coveringStatus: order.coveringStatus || "Requested",
       netPaidToHotel: Number(order.netPaidToHotel || 0),
       // The data model has no client-payment due date; the trip start is the deadline the team works to.
-      nextPaymentDueAt: balance > 0 && order.travelDate ? order.travelDate : null,
+      nextPaymentDueAt: payment.balanceDue > 0 && order.travelDate ? order.travelDate : null,
     };
   });
 
@@ -187,7 +194,11 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
     return res.status(404).json({ message: "Order not found" });
   }
   await order.populate("customerId", "customerName agencyName email");
-  res.json(order);
+  const payments = await OrderPayment.find({ orderId: order._id }).select("amount status").lean();
+  res.json({
+    ...order.toObject(),
+    payment: getOrderPaymentState(order, payments.map((payment) => ({ amount: Number(payment.amount || 0), status: String(payment.status || "pending") }))),
+  });
 });
 
 router.post("/", requireWorkflowRole("sales"), async (req: AuthRequest, res: Response) => {

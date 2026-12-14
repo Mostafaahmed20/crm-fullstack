@@ -15,6 +15,22 @@ function orderAttachmentUrl(url: string) {
   return /^https?:\/\//i.test(url) ? url : `${API_URL}${url}`;
 }
 
+const PAYMENT_LABELS: Record<string, string> = {
+  unpaid: "Unpaid",
+  partially_paid: "Partially paid",
+  paid: "Paid",
+};
+
+function paymentLabel(status?: string): string {
+  return PAYMENT_LABELS[String(status || "unpaid")] || "Unpaid";
+}
+
+function paymentBadgeClass(status?: string): string {
+  if (status === "paid") return "bg-emerald-50 text-emerald-700";
+  if (status === "partially_paid") return "bg-amber-50 text-amber-700";
+  return "bg-slate-100 text-slate-600";
+}
+
 async function getApiError(response: Response, fallback: string) {
   const body = await response.json().catch(() => null);
   return new Error(typeof body?.message === "string" ? body.message : fallback);
@@ -26,6 +42,16 @@ type Order = {
   reservationRef?: string;
   status: string;
   accountingStatus?: "not_ready" | "sent" | "received" | "closed";
+  /** Derived from the payments on every read; the order status stays the workflow. */
+  payment?: {
+    paymentStatus: "unpaid" | "partially_paid" | "paid";
+    verifiedPaid: number;
+    pendingPaid: number;
+    refunded: number;
+    balanceDue: number;
+    customerTotal: number;
+    currency: string;
+  };
   accountingReference?: string;
   sourceCardId?: string;
   sourceBoardId?: string;
@@ -1140,6 +1166,7 @@ export default function OrdersWorkspace() {
                     <th className="px-3 py-2">Customer</th>
                     {activeView === "packages" && <th className="px-3 py-2">Package</th>}
                     <th className="px-3 py-2">Status</th>
+                    <th className="px-3 py-2">Payment</th>
                     {activeView === "accounting" && <th className="px-3 py-2">Accounting</th>}
                     <th className="px-3 py-2">Customer total</th>
                     <th className="px-3 py-2">Cost</th>
@@ -1300,11 +1327,19 @@ export default function OrdersWorkspace() {
                           )}
                         </td>}
                         <td className="px-3 py-3 text-slate-700">{order.status}</td>
+                        <td className="px-3 py-3">
+                          <span className={`rounded-md px-2 py-1 text-xs font-medium ${paymentBadgeClass(order.payment?.paymentStatus)}`}>
+                            {paymentLabel(order.payment?.paymentStatus)}
+                          </span>
+                          {Number(order.payment?.pendingPaid || 0) > 0 && (
+                            <div className="mt-1 text-[11px] text-amber-700">{Number(order.payment?.pendingPaid || 0).toFixed(2)} pending verification</div>
+                          )}
+                        </td>
                         {activeView === "accounting" && <td className="px-3 py-3"><span className={`rounded-md px-2 py-1 text-xs font-medium ${order.accountingStatus === "received" ? "bg-indigo-50 text-indigo-700" : order.accountingStatus === "sent" ? "bg-amber-50 text-amber-700" : "bg-sky-50 text-sky-700"}`}>{({ not_ready: "Ready to send", sent: "Sent", received: "Received" } as Record<string, string>)[order.accountingStatus || "not_ready"]}</span></td>}
                         <td className="px-3 py-3 text-slate-700">{order.customerTotal.toFixed(2)}</td>
                         <td className="px-3 py-3 text-slate-700">{order.totalCost.toFixed(2)}</td>
                         <td className="px-3 py-3 text-slate-700">{order.grossMargin.toFixed(2)}</td>
-                        <td className="px-3 py-3 font-medium text-slate-900">{order.balance.toFixed(2)}</td>
+                        <td className="px-3 py-3 font-medium text-slate-900">{Number(order.payment?.balanceDue ?? order.balance).toFixed(2)}</td>
                       </tr>
                     );
                   })}
@@ -1431,7 +1466,11 @@ export default function OrdersWorkspace() {
                   <div className="mb-3 text-sm font-semibold text-slate-800">Financial summary</div>
                   <div className="grid grid-cols-2 gap-3 text-sm">
                     <div><div className="text-xs text-slate-500">Net total bookings cost</div><div className="font-semibold">{selectedOrder.totalCost.toFixed(2)} {selectedOrder.currency}</div></div>
-                    <div><div className="text-xs text-slate-500">Client paid</div><div className="font-semibold text-emerald-700">{selectedOrder.amountPaid.toFixed(2)} {selectedOrder.currency}</div></div>
+                    <div><div className="text-xs text-slate-500">Client paid (verified)</div><div className="font-semibold text-emerald-700">{Number(selectedOrder.payment?.verifiedPaid ?? selectedOrder.amountPaid).toFixed(2)} {selectedOrder.currency}</div></div>
+                    {Number(selectedOrder.payment?.pendingPaid || 0) > 0 && (
+                      <div><div className="text-xs text-slate-500">Pending verification</div><div className="font-semibold text-amber-700">{Number(selectedOrder.payment?.pendingPaid).toFixed(2)} {selectedOrder.currency}</div></div>
+                    )}
+                    <div><div className="text-xs text-slate-500">Balance due</div><div className="font-semibold text-slate-900">{Number(selectedOrder.payment?.balanceDue ?? selectedOrder.balance).toFixed(2)} {selectedOrder.currency}</div></div>
                     <div><div className="text-xs text-slate-500">Profit</div><div className="font-semibold text-amber-700">{(selectedOrder.customerTotal - selectedOrder.totalCost).toFixed(2)} {selectedOrder.currency}</div></div>
                   </div>
                   <div className="mt-4 border-t border-slate-100 pt-3">
