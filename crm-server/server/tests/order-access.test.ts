@@ -40,8 +40,10 @@ test("a global admin counts as accounting", () => {
   assert.equal(isAccountingActor({ id: "a", role: "admin", workflowRoles: [] }), true);
 });
 
-test("an account with no departments keeps the legacy access it has today", () => {
-  assert.equal(isAccountingActor({ id: "legacy", role: "user", workflowRoles: undefined }), true);
+test("an account with no departments does not get accounting", () => {
+  assert.equal(isAccountingActor({ id: "legacy", role: "user", workflowRoles: undefined }), false);
+  assert.equal(isAccountingActor({ id: "legacy", role: "user", workflowRoles: [] }), false);
+  assert.equal(isAccountingActor({ id: "acc", role: "user", workflowRoles: ["accounting"] }), true);
 });
 
 test("orderActor reads the authenticated user, not only the id", () => {

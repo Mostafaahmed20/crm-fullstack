@@ -15,9 +15,18 @@ export type AppUserAccessShape = {
 export const WORKFLOW_ROLES = ["sales", "operations", "accounting"] as const;
 export type WorkflowRole = (typeof WORKFLOW_ROLES)[number];
 
+/**
+ * What an account with no departments recorded can do.
+ *
+ * It used to be all three, which made every account created before departments existed a full
+ * accountant over every board's handed-over sales: it could receive a sale and close it. Accounting
+ * is the one department that reaches money across boards, so it is never implied.
+ */
+export const LEGACY_WORKFLOW_ROLES: WorkflowRole[] = ["sales", "operations"];
+
 export function normalizeWorkflowRoles(value: unknown, globalRole?: unknown): WorkflowRole[] {
   if (normalizeUserRole(globalRole) === "admin") return [...WORKFLOW_ROLES];
-  if (!Array.isArray(value)) return [...WORKFLOW_ROLES]; // Existing accounts retain access.
+  if (!Array.isArray(value)) return [...LEGACY_WORKFLOW_ROLES];
   return [...new Set(value.filter((role): role is WorkflowRole =>
     typeof role === "string" && (WORKFLOW_ROLES as readonly string[]).includes(role.trim().toLowerCase())
   ).map((role) => role.trim().toLowerCase() as WorkflowRole))];
