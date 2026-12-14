@@ -7,6 +7,10 @@ export interface IQuotationLine {
   quantity: number;
   netRate: number;
   sellingRate: number;
+  /** The travel service this line follows; absent on a manual line. */
+  serviceId?: mongoose.Types.ObjectId;
+  /** That service's sell price when the line last followed it. */
+  serviceSellingPrice?: number;
 }
 
 export interface IQuotation extends Document {
@@ -36,6 +40,8 @@ const quotationSchema = new mongoose.Schema<IQuotation>(
       quantity: { type: Number, default: 1, min: 1 },
       netRate: { type: Number, default: 0, min: 0 },
       sellingRate: { type: Number, default: 0, min: 0 },
+      serviceId: { type: mongoose.Schema.Types.ObjectId, ref: "TravelService" },
+      serviceSellingPrice: { type: Number },
     }],
     notes: { type: String, default: "" },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },

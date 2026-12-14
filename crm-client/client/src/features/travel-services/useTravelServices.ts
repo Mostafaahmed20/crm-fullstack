@@ -47,6 +47,8 @@ export function useTravelServices(boardId: string, requestId: string) {
       try {
         const service = await travelServiceApi.create(boardId, requestId, input);
         setServices((current) => [...current, service]);
+        // The draft quote is built from these services, so it has to know they moved.
+        window.dispatchEvent(new Event("travel-services-changed"));
         toast.success("Travel service added");
         return service;
       } catch (error) {
@@ -64,6 +66,7 @@ export function useTravelServices(boardId: string, requestId: string) {
       try {
         await travelServiceApi.remove(boardId, requestId, serviceId);
         setServices((current) => current.filter((service) => service._id !== serviceId));
+        window.dispatchEvent(new Event("travel-services-changed"));
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Could not remove service");
       }

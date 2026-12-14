@@ -15,9 +15,12 @@ export type QuoteLineInput = {
   netRate?: number;
   sellingRate?: number;
   supplierName?: string;
+  /** The travel service this line was built from, when it follows one. */
+  serviceId?: string;
 };
 
 export type TravelServiceInput = {
+  _id?: unknown;
   type: string;
   title: string;
   netCost?: number;
@@ -80,7 +83,7 @@ export function mergeQuotationAndServices(
       supplierCost: Number(line.netRate || 0),
       estimatedSupplierCost: Number(line.netRate || 0),
       status: "draft",
-      metadata: { supplierName: line.supplierName || "", quotationVersion: options.quotationVersion },
+      metadata: { supplierName: line.supplierName || "", quotationVersion: options.quotationVersion, ...(line.serviceId ? { serviceId: String(line.serviceId) } : {}) },
     };
   });
 
@@ -90,7 +93,15 @@ export function mergeQuotationAndServices(
     description: item.description,
   }));
 
+  // A quote line that was built from a service bills that service, whatever price was agreed
+  // on the quote. Matching by identity first stops the same hotel being charged twice just
+  // because the salesperson changed its sell price in the quote.
+  const billedServiceIds = new Set(
+    quoteLines.map((line) => (line.serviceId ? String(line.serviceId) : "")).filter(Boolean)
+  );
+
   for (const service of services) {
+    if (service._id !== undefined && billedServiceIds.has(String(service._id))) continue;
     const productType = SERVICE_PRODUCT_TYPE[String(service.type)] || "other";
     const salePrice = Number(service.sellingPrice || 0);
     const total = round2(salePrice);

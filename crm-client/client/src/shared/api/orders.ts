@@ -8,6 +8,19 @@ export type QuotationLine = {
   quantity: number;
   netRate: number;
   sellingRate: number;
+  /** Set when the line follows a travel service on the request: cost comes from it. */
+  serviceId?: string;
+  serviceSellingPrice?: number;
+};
+
+export type QuotationDraft = {
+  quotation: Quotation | null;
+  lines: QuotationLine[];
+  currency: string;
+  /** True when the lines came from the request's travel services. */
+  generated: boolean;
+  /** True when the version shown was already sent or accepted and no longer follows services. */
+  frozen: boolean;
 };
 
 export type Quotation = {
@@ -24,6 +37,11 @@ export const quotationApi = {
   list: async (boardId: string, cardId: string) => {
     const response = await fetch(`${API_URL}/api/boards/${boardId}/requests/${cardId}/quotations`, { headers: getAuthHeaders() });
     return handleResponse<Quotation[]>(response);
+  },
+  /** The quote to edit: the draft kept in step with the travel services, or a fresh one. */
+  draft: async (boardId: string, cardId: string, fresh = false) => {
+    const response = await fetch(`${API_URL}/api/boards/${boardId}/requests/${cardId}/quotations/draft${fresh ? "?fresh=1" : ""}`, { headers: getAuthHeaders() });
+    return handleResponse<QuotationDraft>(response);
   },
   create: async (boardId: string, cardId: string, data: Pick<Quotation, "currency" | "lines"> & { notes?: string }) => {
     const response = await fetch(`${API_URL}/api/boards/${boardId}/requests/${cardId}/quotations`, {

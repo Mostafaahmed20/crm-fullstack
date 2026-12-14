@@ -11,6 +11,7 @@ import { OrderTraveler } from "../models/OrderTraveler.js";
 import { ensureCustomerProfileForCard } from "../lib/customerProfile.js";
 import { TravelService } from "../models/TravelService.js";
 import { mergeQuotationAndServices } from "../lib/orderItemMerge.js";
+import { currencyFromServices, linesFromServices, priceIncomingLines, syncDraftLines } from "../lib/quotationDraft.js";
 import { nextOrderNumber, nextReservationReference } from "../models/Counter.js";
 
 const router = Router({ mergeParams: true });
@@ -22,6 +23,53 @@ async function getRequest(cardId: string, boardId: string) {
   if (!card || String((card.list as any)?.board) !== boardId) return null;
   return card;
 }
+
+async function activeServices(cardId: unknown) {
+  return TravelService.find({ card: cardId, status: { $ne: "Cancelled" } }).sort({ createdAt: 1 });
+}
+
+/**
+ * The quote the editor should show: the draft (kept in step with the travel services), the
+ * last version that was sent or accepted (frozen), or - when there is no quote yet - the lines
+ * the services already imply. `?fresh=1` starts a new version from the current services.
+ */
+router.get("/:cardId/quotations/draft", async (req: BoardAuthRequest, res: Response) => {
+  const card = await getRequest(req.params.cardId, req.params.boardId);
+  if (!card) return res.status(404).json({ message: "Travel request not found" });
+
+  const services = await activeServices(card._id);
+  const fresh = String(req.query.fresh || "") === "1";
+  const latest = fresh ? null : await Quotation.findOne({ card: card._id }).sort({ version: -1 });
+
+  if (!latest) {
+    return res.json({
+      quotation: null,
+      lines: linesFromServices(services),
+      currency: services.length ? currencyFromServices(services) : "USD",
+      generated: services.length > 0,
+      frozen: false,
+    });
+  }
+
+  if (latest.status !== "Draft") {
+    return res.json({ quotation: latest, lines: latest.lines, currency: latest.currency, generated: false, frozen: true });
+  }
+
+  const { lines, changed } = syncDraftLines(latest.lines as any, services);
+  const currency = services.length ? currencyFromServices(services) : latest.currency;
+  if (changed || currency !== latest.currency) {
+    latest.lines = lines as any;
+    latest.currency = currency;
+    await latest.save();
+  }
+  return res.json({
+    quotation: latest,
+    lines: latest.lines,
+    currency: latest.currency,
+    generated: services.length > 0,
+    frozen: false,
+  });
+});
 
 async function ensureSupplierBookingRows(order: InstanceType<typeof Order>, card: InstanceType<typeof Card>) {
   await Promise.all(order.items.map((item) => OrderFulfillment.updateOne(
@@ -60,12 +108,13 @@ router.get("/:cardId/quotations", async (req: BoardAuthRequest, res: Response) =
 router.post("/:cardId/quotations", requireWorkflowRole("sales"), async (req: BoardAuthRequest, res: Response) => {
   const card = await getRequest(req.params.cardId, req.params.boardId);
   if (!card) return res.status(404).json({ message: "Travel request not found" });
-  const lines = Array.isArray(req.body.lines) ? req.body.lines : [];
+  const services = await activeServices(card._id);
+  const lines = priceIncomingLines(Array.isArray(req.body.lines) ? req.body.lines : [], services);
   const latest = await Quotation.findOne({ card: card._id }).sort({ version: -1 }).select("version");
   const quotation = await Quotation.create({
     card: card._id,
     version: (latest?.version || 0) + 1,
-    currency: String(req.body.currency || "USD").toUpperCase(),
+    currency: String(req.body.currency || (services.length ? currencyFromServices(services) : "USD")).toUpperCase(),
     lines,
     notes: String(req.body.notes || ""),
     createdBy: req.userId,
@@ -108,7 +157,12 @@ router.patch("/:cardId/quotations/:quotationId", requireWorkflowRole("sales"), a
 
   if (quotation.status === "Draft") {
     if (req.body?.currency !== undefined) quotation.currency = String(req.body.currency).toUpperCase();
-    if (req.body?.lines !== undefined) quotation.lines = Array.isArray(req.body.lines) ? req.body.lines : [];
+    if (req.body?.lines !== undefined) {
+      // The cost of a line that follows a service always comes from that service, whatever the
+      // client sent; only the sell price is the salesperson's to change.
+      const services = await activeServices(card._id);
+      quotation.lines = priceIncomingLines(Array.isArray(req.body.lines) ? req.body.lines : [], services) as any;
+    }
     if (req.body?.notes !== undefined) quotation.notes = String(req.body.notes || "");
   }
   await quotation.save();
@@ -181,8 +235,10 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
       netRate: Number(line.netRate || 0),
       sellingRate: Number(line.sellingRate || 0),
       supplierName: line.supplierName,
+      serviceId: line.serviceId ? String(line.serviceId) : undefined,
     })),
     travelServices.map((service) => ({
+      _id: service._id,
       type: String(service.type),
       title: String(service.title || ""),
       netCost: Number(service.netCost || 0),
