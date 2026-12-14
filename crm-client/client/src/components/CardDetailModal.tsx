@@ -646,7 +646,13 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       Number(card.sellToAgency || 0) !== Number(sellToAgency || 0)
     : false;
 
+  const coveringLocked = Boolean(card?.orderId);
+
   const handleSaveServiceOrders = async () => {
+    if (coveringLocked) {
+      toast.error("This case has a sale; covering is tracked on the sale now.");
+      return;
+    }
     if (!card || (!isServiceOrdersDirty && !isCoveringStatusDirty && !isCoveringAmountsDirty)) return;
     await onUpdate({
       serviceOrders: normalizeServiceOrders(serviceOrders),
@@ -692,6 +698,10 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     next: "Requested" | "Paid by VCC" | "Invoiced to agency"
   ) => {
     if (!card) return;
+    if (coveringLocked) {
+      toast.error("This case has a sale; covering is tracked on the sale now.");
+      return;
+    }
     let nextOrders = [...serviceOrders];
     if (next === "Requested") {
       nextOrders = nextOrders.map((order) =>
@@ -1482,6 +1492,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
               members={safeMembers.map((m) => ({ id: m.user._id, name: m.user.username }))}
               customerNameReady={customerNameReady}
               clientNeedReady={clientNeedReady}
+              paymentStatusLocked={Boolean(card?.orderId)}
               canSave={isTicketDirty}
               isSaving={isSavingTicketFields}
               onSave={handleSaveTicketFields}

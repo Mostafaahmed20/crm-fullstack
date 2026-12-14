@@ -39,8 +39,7 @@ export function buildCaseDetailsPayload(draft: CaseDetailsDraft): CaseDetailsPay
     followUpChannel: draft.followUpEnabled && draft.followUpChannel ? draft.followUpChannel : "WhatsApp",
     followUpNote: draft.followUpEnabled ? draft.followUpNote : "",
     followUpCompleted: draft.followUpEnabled ? draft.followUpCompleted : false,
-    accountingStatus: draft.accountingStatus,
-    accountingReference: draft.accountingReference,
-    accountingNotes: draft.accountingNotes,
+    // Accounting state is not part of a card update: the handoff, receive and close on the sale
+    // own it, and the server rejects a card PATCH that tries to move it.
   };
 }

@@ -7,12 +7,13 @@ import { OrderFulfillment } from "../models/OrderFulfillment.js";
 import { OrderPayment, calculateOrderPaymentTotals } from "../models/OrderPayment.js";
 import { OrderAmendment } from "../models/OrderAmendment.js";
 import { Card } from "../models/Card.js";
-import { deriveSalesStageFromOrder, getAccountingReadiness, isAccountingLocked } from "../lib/accountingReadiness.js";
+import { deriveSalesStageFromOrder, getAccountingReadiness, isAccountingLocked, reopenOrderStatusForAmendment } from "../lib/accountingReadiness.js";
 import { writeAuditEvent } from "../lib/audit.js";
+import { cardPaymentStatusFromOrder } from "../lib/cardDerivedFields.js";
 import { getSocketInstance } from "../socket.js";
 import { AuthRequest, authMiddleware, requireVerifiedEmail, requireWorkflowRole } from "../middleware/auth.js";
 
-import { findAccessibleOrder, getAccessibleOrderFilter } from "../lib/orderAccess.js";
+import { findAccessibleOrder, getAccessibleOrderFilter, orderActor } from "../lib/orderAccess.js";
 
 const router = Router();
 router.use(authMiddleware, requireVerifiedEmail);
@@ -55,21 +56,21 @@ function stageForCard(order: { status?: unknown; accountingStatus?: unknown }): 
 }
 
 router.get("/:orderId/accounting/readiness", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   const readiness = await accountingReadinessForOrder(order);
   res.json({ ready: readiness.ready, blockers: readiness.blockers, accountingStatus: order.accountingStatus });
 });
 
 router.get("/:orderId/amendments", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   const amendments = await OrderAmendment.find({ orderId: order._id }).sort({ createdAt: -1 });
   res.json({ amendments });
 });
 
 router.post("/:orderId/amendments", requireWorkflowRole("sales"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (order.accountingStatus !== "closed") return res.status(409).json({ message: "Amendments can only be requested after accounting has closed the sale" });
   const reason = String(req.body?.reason || "").trim();
@@ -95,7 +96,7 @@ router.post("/:orderId/amendments", requireWorkflowRole("sales"), async (req: Au
 });
 
 router.post("/:orderId/amendments/:amendmentId/decision", requireWorkflowRole("accounting"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   const amendment = await OrderAmendment.findOne({ _id: req.params.amendmentId, orderId: order._id, status: "requested" });
   if (!amendment) return res.status(404).json({ message: "Open amendment request not found" });
@@ -114,8 +115,18 @@ router.post("/:orderId/amendments/:amendmentId/decision", requireWorkflowRole("a
     order.accountingHandoffBy = undefined;
     order.accountingReceivedAt = undefined;
     order.accountingReceivedBy = undefined;
+    order.accountingClosedAt = undefined;
+    order.accountingClosedBy = undefined;
+    // Closing the sale sets the order to completed, which every money rule reads as closed. A
+    // reopened sale has to go back to a status that still accepts payments, otherwise the balance
+    // the amendment created can never be collected and the sale can never close again.
+    order.status = reopenOrderStatusForAmendment();
+    order.statusHistory = [
+      ...(order.statusHistory || []),
+      { status: order.status, reason: `Reopened for an approved amendment: ${amendment.reason}`, changedBy: req.userId as any, changedAt: new Date() },
+    ];
     await order.save();
-    await syncLinkedCardAccounting(order, { status: "In Progress", accountingStatus: "Not ready", accountingReference: "" }, req.userId);
+    await syncLinkedCardAccounting(order, { status: "In Progress", accountingStatus: "Not ready", accountingReference: "", salesStage: "Won" }, req.userId);
   }
   const auditAction = decision === "approve" ? "sale.amendment_approved" : "sale.amendment_rejected";
   await writeAuditEvent({ req, action: auditAction, message: `Amendment ${decision === "approve" ? "approved" : "rejected"} for sale ${order.orderNumber}`, category: "finance", target: { id: amendment._id, type: "order_amendment", label: order.orderNumber }, meta: { orderId: String(order._id), notes: amendment.decisionNotes } });
@@ -123,7 +134,7 @@ router.post("/:orderId/amendments/:amendmentId/decision", requireWorkflowRole("a
 });
 
 router.post("/:orderId/accounting/handoff", requireWorkflowRole("sales"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (order.accountingStatus !== "not_ready") {
     return res.status(409).json({ message: `Order is already ${order.accountingStatus} in accounting` });
@@ -152,7 +163,7 @@ router.post("/:orderId/accounting/handoff", requireWorkflowRole("sales"), async 
     capturedAt: new Date(),
   };
   await order.save();
-  await syncLinkedCardAccounting(order, { accountingStatus: "Sent to accounting", ...stageForCard(order) }, req.userId);
+  await syncLinkedCardAccounting(order, { accountingStatus: "Sent to accounting", paymentStatus: cardPaymentStatusFromOrder(order), ...stageForCard(order) }, req.userId);
   await writeAuditEvent({
     req,
     action: "accounting.handoff",
@@ -165,7 +176,7 @@ router.post("/:orderId/accounting/handoff", requireWorkflowRole("sales"), async 
 });
 
 router.post("/:orderId/accounting/receive", requireWorkflowRole("accounting"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (order.accountingStatus !== "sent") return res.status(409).json({ message: "Only a handed-off order can be received by accounting" });
   // The reference is a nicety, not a gate: generate one when the accountant leaves it empty.
@@ -183,7 +194,7 @@ router.post("/:orderId/accounting/receive", requireWorkflowRole("accounting"), a
 });
 
 router.post("/:orderId/accounting/close", requireWorkflowRole("accounting"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (order.accountingStatus !== "received") return res.status(409).json({ message: "Receive the sale from sales before closing it" });
   const closePayments = await OrderPayment.find({ orderId: order._id });
@@ -231,7 +242,7 @@ router.post("/:orderId/accounting/close", requireWorkflowRole("accounting"), asy
     };
     await completedAmendment.save();
   }
-  await syncLinkedCardAccounting(order, { status: "Closed", accountingStatus: "Closed", salesStage: "Won" }, req.userId);
+  await syncLinkedCardAccounting(order, { status: "Closed", accountingStatus: "Closed", salesStage: "Won", paymentStatus: cardPaymentStatusFromOrder(order) }, req.userId);
   await writeAuditEvent({ req, action: "sale.closed", message: `Closed sale ${order.orderNumber}`, category: "finance", target: { id: order._id, type: "order", label: order.orderNumber }, meta: { ...(order.accountingSnapshot || {}), accountingReference: order.accountingReference } });
   res.json({ order });
 });
@@ -270,7 +281,7 @@ function derivePackageRange(items: IOrderPackageItem[]) {
 }
 
 router.get("/:orderId/trip-pack", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   await order.populate("customerId", "customerName agencyName email");
 
@@ -297,7 +308,7 @@ router.get("/:orderId/trip-pack", async (req: AuthRequest, res: Response) => {
 });
 
 router.get("/:orderId/packages", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   const packages = await OrderPackage.find({ orderId: order._id }).sort({ createdAt: -1 });
@@ -317,7 +328,7 @@ router.get("/:orderId/packages", async (req: AuthRequest, res: Response) => {
 });
 
 router.get("/:orderId/packages/:packageId", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   const pkg = await OrderPackage.findOne({ _id: req.params.packageId, orderId: order._id });
@@ -339,7 +350,7 @@ router.get("/:orderId/packages/:packageId", async (req: AuthRequest, res: Respon
 });
 
 router.post("/:orderId/packages", requireWorkflowRole("operations"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (isAccountingLocked(order.accountingStatus)) return res.status(409).json({ message: "Packages are locked after accounting handoff" });
 
@@ -392,7 +403,7 @@ router.post("/:orderId/packages", requireWorkflowRole("operations"), async (req:
 });
 
 router.patch("/:orderId/packages/:packageId", requireWorkflowRole("operations"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (isAccountingLocked(order.accountingStatus)) return res.status(409).json({ message: "Packages are locked after accounting handoff" });
 

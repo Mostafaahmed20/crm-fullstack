@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { canAccessAnalytics, canManageGlobalUsers } from "@/lib/authz";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import {
   BarChart3,
   Briefcase,
@@ -31,8 +31,7 @@ const moreItems = [
   { id: "settings", icon: Settings, label: "Settings", path: "/workspace/settings", adminOnly: false },
 ];
 
-function pathMatches(location: string, path: string) {
-  const [pathname, search = ""] = location.split("?");
+function pathMatches(pathname: string, search: string, path: string) {
   const [itemPath, itemSearch = ""] = path.split("?");
   if (pathname !== itemPath && !pathname.startsWith(`${itemPath}/`)) return false;
   if (!itemSearch) {
@@ -45,6 +44,9 @@ function pathMatches(location: string, path: string) {
 
 export default function SidebarRail() {
   const [location, setLocation] = useLocation();
+  // wouter v3's useLocation() is the pathname only; the query is a separate hook.
+  const search = useSearch();
+  const pathname = location.split("?")[0];
   const { user } = useAuth();
 
   const visiblePrimaryItems = primaryItems;
@@ -80,7 +82,7 @@ export default function SidebarRail() {
             onClick={() => setLocation(item.path)}
             className={cn(
               "flex h-11 w-11 items-center justify-center gap-3 rounded-xl border border-transparent text-[#88A0C3] transition hover:border-white/10 hover:bg-white/6 hover:text-white md:w-full md:justify-start md:px-3",
-              pathMatches(location, item.path) &&
+              pathMatches(pathname, search, item.path) &&
                 "border-[#2B6FE8]/50 bg-[#132239] text-white shadow-[0_14px_30px_rgba(32,99,233,0.22)] hover:border-[#2B6FE8]/60 hover:bg-[#132239] hover:text-white"
             )}
           >
@@ -103,7 +105,7 @@ export default function SidebarRail() {
             onClick={() => setLocation(item.path)}
             className={cn(
               "flex h-11 w-11 items-center justify-center gap-3 rounded-xl border border-transparent text-[#88A0C3] transition hover:border-white/10 hover:bg-white/6 hover:text-white md:w-full md:justify-start md:px-3",
-              pathMatches(location, item.path) &&
+              pathMatches(pathname, search, item.path) &&
                 "border-[#2B6FE8]/50 bg-[#132239] text-white shadow-[0_14px_30px_rgba(32,99,233,0.22)]"
             )}
           >

@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import SidebarRail from "@/components/SidebarRail";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
+import { canAccessAccounting } from "@/lib/authz";
 import { OrderAccountingPanel, type OrderAmendment } from "@/features/orders/OrderAccountingPanel";
 import { DirectoryUser, userDirectoryApi } from "@/lib/api";
 import { toast } from "sonner";
@@ -191,7 +192,9 @@ export default function OrdersWorkspace() {
     return hasSupplierRole && !isClosed && (!handedOff || canWorkflow("accounting"));
   };
 
-  const activeView = new URLSearchParams(location.split("?")[1] || "").get("view") || "all";
+  const viewSearch = useSearch();
+  const activeView = new URLSearchParams(viewSearch).get("view") || "all";
+  const hasAccountingAccess = canAccessAccounting(user);
   const viewLabels: Record<string, string> = {
     all: "Unified orders",
     flight: "Flight orders",
@@ -201,7 +204,8 @@ export default function OrdersWorkspace() {
     accounting: "Accountant queue",
     "supplier-payables": "Supplier invoices",
   };
-  const orderViewBasePath = location.split("?")[0] || "/orders";
+  const visibleViews = Object.keys(viewLabels).filter((viewKey) => viewKey !== "accounting" || hasAccountingAccess);
+  const orderViewBasePath = "/orders";
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
@@ -300,7 +304,7 @@ export default function OrdersWorkspace() {
   };
 
   useEffect(() => {
-    const requestedOrderId = new URLSearchParams(location.split("?")[1] || "").get("orderId");
+    const requestedOrderId = new URLSearchParams(viewSearch).get("orderId");
     if (requestedOrderId && isAuthenticated) {
       void openOrderDetails(requestedOrderId);
     }
@@ -311,7 +315,8 @@ export default function OrdersWorkspace() {
     let active = true;
     userDirectoryApi.list()
       .then((users) => {
-        if (active) setAccountants(users);
+        // Only an accountant can verify a transfer, so only an accountant is offered.
+        if (active) setAccountants(users.filter((entry) => entry.role === "admin" || entry.workflowRoles?.includes("accounting")));
       })
       .catch(() => {
         if (active) setAccountants([]);
@@ -336,7 +341,7 @@ export default function OrdersWorkspace() {
       || (activeView === "hotel" && hasProduct("hotel"))
       || activeView === "packages"
       || (activeView === "payments" && hasPayment)
-      || (activeView === "accounting" && ["not_ready", "sent", "received"].includes(String(order.accountingStatus || "not_ready")));
+      || (activeView === "accounting" && ["sent", "received"].includes(String(order.accountingStatus || "not_ready")));
 
     if (!matchesView) return false;
 
@@ -834,8 +839,8 @@ export default function OrdersWorkspace() {
       setActionSaving(true);
       const response = await fetch(`${API_URL}/api/orders/${order._id}/amendments/${amendment._id}/decision`, { method: "POST", headers: orderHeaders(), body: JSON.stringify({ decision }) });
       if (!response.ok) throw await getApiError(response, "Could not update amendment");
-      await Promise.all([loadAmendments(order._id), loadOrders()]);
-      toast.success(decision === "approve" ? "Sale reopened for an approved amendment" : "Amendment request rejected");
+      await Promise.all([loadAmendments(order._id), loadOrders(), loadAccountingReadiness(order._id)]);
+      toast.success(decision === "approve" ? "Sale reopened for an approved amendment. Record the corrected sale, then send it back to accounting." : "Amendment request rejected");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update amendment");
     } finally { setActionSaving(false); }
@@ -1013,7 +1018,7 @@ export default function OrdersWorkspace() {
         </div>
 
         <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Order views">
-          {(Object.keys(viewLabels) as Array<keyof typeof viewLabels>).map((viewKey) => {
+          {visibleViews.map((viewKey) => {
             const isActive = activeView === viewKey;
             return (
               <button
@@ -1033,9 +1038,15 @@ export default function OrdersWorkspace() {
           })}
         </div>
 
+        {activeView === "accounting" && !hasAccountingAccess && (
+          <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+            The accountant queue belongs to the accounting role. Ask an admin to add Accounting to your departments.
+          </div>
+        )}
+
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
-            <div className="text-sm font-medium text-slate-600">{activeView === "supplier-payables" ? "Supplier invoices" : activeView === "accounting" ? "Sales ready for accountant review" : activeView === "all" ? "Current orders" : "Matching orders"}</div>
+            <div className="text-sm font-medium text-slate-600">{activeView === "supplier-payables" ? "Supplier invoices" : activeView === "accounting" ? "Sales handed to accounting" : activeView === "all" ? "Current orders" : "Matching orders"}</div>
             <div className="flex items-center gap-3">
               {activeView === "supplier-payables" && (
                 <select

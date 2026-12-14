@@ -10,6 +10,24 @@ export function isAccountingClosed(status: unknown): boolean {
 
 const ORDER_TERMINAL_STATUSES = ["completed", "closed", "cancelled", "refunded"];
 
+/** A status the sale never leaves on its own: no more money can be recorded against it. */
+export function isTerminalOrderStatus(status: unknown): boolean {
+  return ORDER_TERMINAL_STATUSES.includes(String(status || "").toLowerCase());
+}
+
+/**
+ * Where an approved amendment puts the sale back.
+ *
+ * Resetting only the accounting fields left the order at "completed", which every money rule
+ * reads as closed, so the balance the amendment created could never be collected. The reopened
+ * sale goes to a status that still accepts payments.
+ */
+export const AMENDMENT_REOPEN_STATUS = "confirmed" as const;
+
+export function reopenOrderStatusForAmendment(): typeof AMENDMENT_REOPEN_STATUS {
+  return AMENDMENT_REOPEN_STATUS;
+}
+
 /**
  * Money can be recorded until the sale itself is finished. The accounting handoff locks the
  * sale details (services, prices), not the collection: the accountant is the one who records

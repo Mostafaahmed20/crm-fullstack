@@ -13,14 +13,21 @@ import { User } from "../models/User.js";
 import { writeAuditEvent } from "../lib/audit.js";
 import { AuthRequest, authMiddleware, requireVerifiedEmail, requireWorkflowRole, requireAnyWorkflowRole } from "../middleware/auth.js";
 import { isAccountingLocked, isSaleFinanciallyClosed } from "../lib/accountingReadiness.js";
+import { cardPaymentStatusFromOrder } from "../lib/cardDerivedFields.js";
 
-import { findAccessibleOrder, getAccessibleOrderFilter } from "../lib/orderAccess.js";
+import { normalizeUserRole, normalizeWorkflowRoles } from "../lib/accessControl.js";
+import { findAccessibleOrder, getAccessibleOrderFilter, orderActor } from "../lib/orderAccess.js";
 
 const router = Router();
 router.use(authMiddleware, requireVerifiedEmail);
 
+/** The case shows the sale's payment state. The card copy follows the sale, never the other way. */
+async function syncCardPaymentMirror(order: InstanceType<typeof Order>) {
+  await Card.findOneAndUpdate({ orderId: order._id }, { paymentStatus: cardPaymentStatusFromOrder(order) });
+}
+
 router.get("/:orderId/quote", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   const quotes = await OrderQuote.find({ orderId: order._id }).sort({ version: -1 });
@@ -31,7 +38,7 @@ router.get("/:orderId/quote", async (req: AuthRequest, res: Response) => {
 });
 
 router.post("/:orderId/quote", requireWorkflowRole("sales"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (isAccountingLocked(order.accountingStatus)) return res.status(409).json({ message: "Order quotations are locked after accounting handoff" });
 
@@ -50,7 +57,7 @@ router.post("/:orderId/quote", requireWorkflowRole("sales"), async (req: AuthReq
 });
 
 router.get("/:orderId/payments", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   const payments = await OrderPayment.find({ orderId: order._id }).sort({ createdAt: -1 });
@@ -68,7 +75,7 @@ router.get("/:orderId/payments", async (req: AuthRequest, res: Response) => {
 });
 
 router.post("/:orderId/payments", requireAnyWorkflowRole(["sales", "accounting"]), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (isSaleFinanciallyClosed(order)) return res.status(409).json({ message: "This sale is closed; reopen it with an amendment before recording more payments" });
 
@@ -139,12 +146,13 @@ router.post("/:orderId/payments", requireAnyWorkflowRole(["sales", "accounting"]
   order.amountPaid = postedTotals.net;
   order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid);
   await order.save();
+  await syncCardPaymentMirror(order);
 
   res.status(201).json(payment);
 });
 
-router.post("/:orderId/payments/:paymentId/confirm-transfer", requireAnyWorkflowRole(["sales", "accounting"]), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+router.post("/:orderId/payments/:paymentId/confirm-transfer", requireWorkflowRole("accounting"), async (req: AuthRequest, res: Response) => {
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (isSaleFinanciallyClosed(order)) return res.status(409).json({ message: "This sale is closed; reopen it with an amendment before confirming more payments" });
 
@@ -153,13 +161,22 @@ router.post("/:orderId/payments/:paymentId/confirm-transfer", requireAnyWorkflow
   if (payment.currency !== String(order.currency || "").toUpperCase()) {
     return res.status(409).json({ message: "Payment currency must match the order currency before confirmation" });
   }
+  // A client transfer is verified by the accountant, on their own account. A free-text name let
+  // sales sign "verified by accounting" for a deposit nobody in accounting had confirmed.
   const accountantId = String(req.body?.accountantId || "").trim();
-  let confirmedBy = String(req.body?.accountantName || "").trim();
-  if (accountantId) {
-    const accountant = await User.findById(accountantId).select("username email").lean();
-    if (!accountant) return res.status(400).json({ message: "Choose the accountant who confirmed the transfer" });
-    confirmedBy = String((accountant as any).username || (accountant as any).email || "");
+  if (!accountantId) {
+    return res.status(400).json({ message: "Choose the accountant who confirmed the transfer", code: "ACCOUNTANT_REQUIRED" });
   }
+  const accountant = await User.findById(accountantId).select("username email role workflowRoles").lean();
+  if (!accountant) {
+    return res.status(400).json({ message: "Choose the accountant who confirmed the transfer", code: "ACCOUNTANT_REQUIRED" });
+  }
+  const accountantIsAccounting = normalizeUserRole((accountant as any).role) === "admin"
+    || normalizeWorkflowRoles((accountant as any).workflowRoles, (accountant as any).role).includes("accounting");
+  if (!accountantIsAccounting) {
+    return res.status(400).json({ message: "The person who confirmed the transfer needs the accounting role", code: "ACCOUNTANT_ROLE_REQUIRED" });
+  }
+  const confirmedBy = String((accountant as any).username || (accountant as any).email || "");
   if (!confirmedBy) return res.status(400).json({ message: "Choose the accountant who confirmed the transfer on WhatsApp" });
   if (payment.status === "posted" && payment.accountantConfirmation?.confirmedAt) {
     return res.json({ payment, duplicate: true });
@@ -184,6 +201,7 @@ router.post("/:orderId/payments/:paymentId/confirm-transfer", requireAnyWorkflow
   order.amountPaid = totals.net;
   order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid);
   await order.save();
+  await syncCardPaymentMirror(order);
   await writeAuditEvent({
     req,
     action: "client_payment.whatsapp_confirmed",
@@ -196,7 +214,7 @@ router.post("/:orderId/payments/:paymentId/confirm-transfer", requireAnyWorkflow
 });
 
 router.get("/:orderId/travelers", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   let travelers = await OrderTraveler.find({ orderId: order._id }).sort({ createdAt: -1 });
@@ -221,7 +239,7 @@ router.get("/:orderId/travelers", async (req: AuthRequest, res: Response) => {
 });
 
 router.post("/:orderId/travelers", requireAnyWorkflowRole(["sales", "operations"]), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (isAccountingLocked(order.accountingStatus)) return res.status(409).json({ message: "Order travelers are locked after accounting handoff" });
 
@@ -284,7 +302,7 @@ router.post("/:orderId/travelers", requireAnyWorkflowRole(["sales", "operations"
 });
 
 router.post("/:orderId/payments/:paymentId/attachments", requireAnyWorkflowRole(["sales", "accounting"]), uploadOrderAttachment.single("file"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) {
     safeUnlink(req.file?.path);
     return res.status(404).json({ message: "Order not found" });

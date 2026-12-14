@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 import FreshdeskNewLauncher, { getDefaultBoardId, getDefaultListId, type BoardCatalogItem } from "@/components/FreshdeskNewLauncher";
 import SidebarRail from "@/components/SidebarRail";
@@ -14,6 +14,7 @@ import {
   Board,
   Card,
   List,
+  OrderActionError,
   OrderCardSummary,
   TRAVEL_TICKET_STATUSES,
 } from "@/lib/api";
@@ -47,14 +48,18 @@ interface TicketItem {
 
 type PipelineView = "all" | "mine" | "leads" | "working" | "won" | "accounting";
 
-const ACCOUNTING_READY = new Set(["Ready for accounting", "Sent to accounting", "Paid", "Closed"]);
+/** The sale owns the accounting state; the case only shows what the sale says. */
+const IN_ACCOUNTING_STATUSES = new Set(["sent", "received", "closed"]);
 const LEAD_STAGES = new Set(["New", "Contacted"]);
 const WORKING_STAGES = new Set(["Qualified", "Quoted", "Follow-up"]);
 
-function getCaseStage(card: Card): PipelineView {
-  const accounting = String(card.accountingStatus || "Not ready");
+function isInAccounting(accountingStatus?: string): boolean {
+  return IN_ACCOUNTING_STATUSES.has(String(accountingStatus || ""));
+}
+
+function getCaseStage(card: Card, inAccounting = false): PipelineView {
   const sales = String(card.salesStage || "New");
-  if (ACCOUNTING_READY.has(accounting)) return "accounting";
+  if (inAccounting) return "accounting";
   if (sales === "Won") return "won";
   if (WORKING_STAGES.has(sales)) return "working";
   if (LEAD_STAGES.has(sales)) return "leads";
@@ -174,9 +179,12 @@ export default function TicketsInbox() {
   const [boardFilter, setBoardFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [assigneeFilter, setAssigneeFilter] = useState("all");
-  const pipelineView: PipelineView = new URLSearchParams(location.split("?")[1] || "").get("view") === "accounting"
+  // wouter v3's useLocation() is the pathname only; the query lives in useSearch().
+  const search = useSearch();
+  const requestedView = new URLSearchParams(search).get("view");
+  const pipelineView: PipelineView = requestedView === "accounting"
     ? "accounting"
-    : ((new URLSearchParams(location.split("?")[1] || "").get("view") as PipelineView) || "all");
+    : ((requestedView as PipelineView) || "all");
   const [sortBy, setSortBy] = useState<"created-desc" | "created-asc" | "due-asc">("created-desc");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [assignMemberUserId, setAssignMemberUserId] = useState("");
@@ -192,6 +200,7 @@ export default function TicketsInbox() {
   const [agentDraft, setAgentDraft] = useState("");
   const [isSavingProperties, setIsSavingProperties] = useState(false);
   const [missingSaleFor, setMissingSaleFor] = useState<string | null>(null);
+  const [sendingToAccountingFor, setSendingToAccountingFor] = useState<string | null>(null);
   const isGlobalAdminUser = isGlobalAdmin(user);
 
   const getUserBoardRole = (board: Board): "admin" | "member" | "guest" | "observer" | null => {
@@ -282,16 +291,16 @@ export default function TicketsInbox() {
         ticket.card.members?.some((member) => member._id === user?._id);
 
       const sales = String(ticket.card.salesStage || "New");
-      const accounting = String(ticket.card.accountingStatus || "Not ready");
+      const accounting = isInAccounting(orderSummaries[ticket.card._id]?.accountingStatus);
       const matchesPipeline = (() => {
         if (pipelineView === "all") return true;
         if (pipelineView === "mine") {
           return ticket.card.agent?._id === user?._id || ticket.card.members?.some((member) => member._id === user?._id);
         }
-        if (pipelineView === "leads") return LEAD_STAGES.has(sales) && sales !== "Won" && sales !== "Lost" && !ACCOUNTING_READY.has(accounting);
-        if (pipelineView === "working") return WORKING_STAGES.has(sales) || (!LEAD_STAGES.has(sales) && sales !== "Won" && sales !== "Lost" && !ACCOUNTING_READY.has(accounting));
+        if (pipelineView === "leads") return LEAD_STAGES.has(sales) && sales !== "Won" && sales !== "Lost" && !accounting;
+        if (pipelineView === "working") return WORKING_STAGES.has(sales) || (!LEAD_STAGES.has(sales) && sales !== "Won" && sales !== "Lost" && !accounting);
         if (pipelineView === "won") return sales === "Won";
-        return ACCOUNTING_READY.has(accounting) || sales === "Won";
+        return accounting;
       })();
 
       return matchesSearch && matchesBoard && matchesStatus && matchesAssignee && matchesPipeline;
@@ -308,7 +317,7 @@ export default function TicketsInbox() {
       if (sortBy === "due-asc") return toMillis(left.card.dueDate) - toMillis(right.card.dueDate);
       return toMillis((right.card as any).createdAt) - toMillis((left.card as any).createdAt);
     });
-  }, [tickets, searchQuery, boardFilter, statusFilter, assigneeFilter, pipelineView, sortBy, user?._id]);
+  }, [tickets, orderSummaries, searchQuery, boardFilter, statusFilter, assigneeFilter, pipelineView, sortBy, user?._id]);
 
   useEffect(() => {
     if (filteredTickets.length === 0) {
@@ -347,12 +356,12 @@ export default function TicketsInbox() {
     return {
       all: tickets.length,
       mine: tickets.filter(assignedToMe).length,
-      leads: tickets.filter((ticket) => getCaseStage(ticket.card) === "leads").length,
-      working: tickets.filter((ticket) => getCaseStage(ticket.card) === "working").length,
+      leads: tickets.filter((ticket) => getCaseStage(ticket.card, isInAccounting(orderSummaries[ticket.card._id]?.accountingStatus)) === "leads").length,
+      working: tickets.filter((ticket) => getCaseStage(ticket.card, isInAccounting(orderSummaries[ticket.card._id]?.accountingStatus)) === "working").length,
       won: tickets.filter((ticket) => ticket.card.salesStage === "Won" || ticket.card.status === "Closed").length,
-      accounting: tickets.filter((ticket) => ACCOUNTING_READY.has(String(ticket.card.accountingStatus || "Not ready")) || ticket.card.salesStage === "Won").length,
+      accounting: tickets.filter((ticket) => isInAccounting(orderSummaries[ticket.card._id]?.accountingStatus)).length,
     };
-  }, [tickets, user?._id]);
+  }, [tickets, orderSummaries, user?._id]);
 
   const setPipelineView = (view: PipelineView) => {
     setLocation(view === "all" ? "/tickets" : `/tickets?view=${view}`);
@@ -395,6 +404,11 @@ export default function TicketsInbox() {
 
   // A sale that is already won or lost is closed; its case actions are done.
   const saleIsClosed = ["Won", "Lost"].includes(String(selectedTicket?.card.salesStage || ""));
+  const selectedOrderSummary = selectedTicket ? orderSummaries[selectedTicket.card._id] : undefined;
+  const selectedAccountingStatus = String(selectedOrderSummary?.accountingStatus || "not_ready");
+  const canSendToAccounting = Boolean(selectedTicket?.card.orderId)
+    && selectedAccountingStatus === "not_ready"
+    && (user?.role === "admin" || Boolean(user?.workflowRoles?.includes("sales")));
 
   const selectedTickets = useMemo(
     () => filteredTickets.filter((ticket) => selectedIds.has(ticket.card._id)),
@@ -629,16 +643,20 @@ export default function TicketsInbox() {
       const updated = await cardApi.update(ticket.board._id, ticket.list._id, ticket.card._id, {
         salesStage: "Won",
         status: "Closed",
-        accountingStatus: "Ready for accounting",
         dueComplete: true,
       }) as Card;
       replaceLocalCard(ticket.card._id, updated);
-      toast.success("Sale closed. Ready for accounting.");
+      toast.success("Sale closed.");
     } catch (error) {
       toast.error(error instanceof Error && error.message ? error.message : "Failed to close the sale");
     }
   };
 
+  /**
+   * The handoff is the sale's, not the card's: this calls the real endpoint, so the checklist, the
+   * snapshot, the card mirror and the audit event all happen. Writing the card alone left the sale
+   * at "Not ready" and accounting unable to receive it.
+   */
   const handleSendToAccounting = async (ticket: TicketItem) => {
     if (!canManageTicket(ticket)) {
       toast.error("You do not have permission on this board");
@@ -650,15 +668,21 @@ export default function TicketsInbox() {
       return;
     }
     setMissingSaleFor(null);
+    setSendingToAccountingFor(ticket.card._id);
     try {
-      const updated = await cardApi.update(ticket.board._id, ticket.list._id, ticket.card._id, {
-        salesStage: ticket.card.salesStage === "Won" ? ticket.card.salesStage : "Won",
-        accountingStatus: "Sent to accounting",
-      }) as Card;
-      replaceLocalCard(ticket.card._id, updated);
-      toast.success("Sent to accounting");
-    } catch {
-      toast.error("Failed to send to accounting");
+      const result = await orderApi.handoff(ticket.card.orderId);
+      const summaries = await orderApi.cardSummaries([ticket.card._id]);
+      if (summaries[0]) {
+        setOrderSummaries((current) => ({ ...current, [ticket.card._id]: summaries[0] }));
+      }
+      toast.success(`Sale ${result.order.orderNumber} is with accounting`);
+    } catch (error) {
+      const blockers = error instanceof OrderActionError ? error.blockers : [];
+      toast.error(blockers.length
+        ? `Complete the accounting checklist first: ${blockers.join(" · ")}`
+        : error instanceof Error && error.message ? error.message : "Could not send the sale to accounting");
+    } finally {
+      setSendingToAccountingFor(null);
     }
   };
 
@@ -990,6 +1014,9 @@ export default function TicketsInbox() {
                       <div className="ml-7 mt-2 rounded-xl border border-[#D9E5F4] bg-[#F8FBFF] px-3 py-2 text-[11px] text-[#486581]">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span className="font-semibold text-[#102A43]">{orderSummary.orderNumber}</span>
+                          <span className="rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-semibold text-[#4338CA]">
+                            {({ not_ready: "Not sent to accounting", sent: "With accounting", received: "Received by accounting", closed: "Closed in accounting" } as Record<string, string>)[String(orderSummary.accountingStatus || "not_ready")] || orderSummary.accountingStatus}
+                          </span>
                           <span>{orderSummary.servicesCount} service{orderSummary.servicesCount === 1 ? "" : "s"}</span>
                           <span>Total {formatMoney(orderSummary.servicesTotal, orderSummary.currency)}</span>
                           <span className="text-emerald-700">Paid {formatMoney(orderSummary.paid, orderSummary.currency)}</span>
@@ -1028,7 +1055,24 @@ export default function TicketsInbox() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" onClick={() => document.getElementById("case-note-composer")?.focus()}><Reply className="mr-1 h-4 w-4" />Add note</Button>
                       <Button size="sm" className="rounded-2xl bg-[#17B897] text-white hover:bg-[#12967C]" disabled={saleIsClosed} title={saleIsClosed ? "This sale is closed. Reopen it with an amendment to change it." : undefined} onClick={() => handleCloseSale(selectedTicket)}>Close sale</Button>
-                      <Button variant="outline" size="sm" className="rounded-2xl border-[#D9E5F4] bg-white" disabled={saleIsClosed} title={saleIsClosed ? "This sale is closed. Reopen it with an amendment to change it." : undefined} onClick={() => handleSendToAccounting(selectedTicket)}>Send to accounting</Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-2xl border-[#D9E5F4] bg-white"
+                        disabled={!canSendToAccounting || sendingToAccountingFor === selectedTicket.card._id}
+                        title={selectedAccountingStatus !== "not_ready"
+                          ? "This sale is already with accounting"
+                          : !selectedTicket.card.orderId
+                            ? "Create the sale from the quote first"
+                            : !canSendToAccounting
+                              ? "Sales role required"
+                              : "Hand the sale to accounting"}
+                        onClick={() => void handleSendToAccounting(selectedTicket)}
+                      >
+                        {sendingToAccountingFor === selectedTicket.card._id
+                          ? "Sending..."
+                          : selectedAccountingStatus === "not_ready" ? "Send to accounting" : "With accounting"}
+                      </Button>
                       {saleIsClosed && <span className="self-center text-xs text-[#829AB1]">This sale is closed</span>}
                     </div>
                     <div className="flex items-center gap-2">

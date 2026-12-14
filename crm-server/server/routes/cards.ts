@@ -5,6 +5,11 @@ import fs from "fs";
 import { CARD_STATUSES, Card } from "../models/Card.js";
 import { Order } from "../models/Order.js";
 import { isSaleFinanciallyClosed } from "../lib/accountingReadiness.js";
+import {
+  cardPaymentStatusFromOrder,
+  getChangedDerivedCardFields,
+  getChangedLockedCardMoneyFields,
+} from "../lib/cardDerivedFields.js";
 import { List } from "../models/List.js";
 import { Notification } from "../models/Notification.js";
 import { User } from "../models/User.js";
@@ -135,7 +140,6 @@ router.post("/", boardAuth("guest"), async (req: BoardAuthRequest, res: Response
       checkInDate, checkOutDate, arrivalDate, destination, travelerCount, travelServices,
       salesStage, qualificationStatus, leadNeed, leadBudget, travelDates, lossReason,
       followUpAt, followUpChannel, followUpNote, followUpCompleted,
-      accountingStatus, accountingReference, accountingNotes,
     } = req.body;
 
     if (!title) {
@@ -185,9 +189,11 @@ router.post("/", boardAuth("guest"), async (req: BoardAuthRequest, res: Response
       followUpChannel: followUpChannel || "WhatsApp",
       followUpNote: String(followUpNote || "").trim(),
       followUpCompleted: Boolean(followUpCompleted),
-      accountingStatus: accountingStatus || "Not ready",
-      accountingReference: String(accountingReference || "").trim(),
-      accountingNotes: String(accountingNotes || "").trim(),
+      // Accounting state belongs to the sale, not to the case. A new case always starts at
+      // "Not ready" and the handoff writes it; anything sent here is ignored on purpose.
+      accountingStatus: "Not ready",
+      accountingReference: "",
+      accountingNotes: "",
       description: description || "",
       list: listId,
       creator: req.userId,
@@ -290,10 +296,37 @@ router.patch("/:cardId", boardAuth("guest"), async (req: BoardAuthRequest, res: 
 
     const updateData: Record<string, unknown> = { ...req.body };
 
+    // Accounting state is a copy of the sale's. A card PATCH may repeat the current value, but it
+    // may not move it: the handoff, the receive and the close own that field.
+    const derivedAccountingFields = getChangedDerivedCardFields(updateData, existingCard);
+    if (derivedAccountingFields.length) {
+      return res.status(409).json({
+        message: "Accounting status comes from the sale. Use Send to accounting on the sale.",
+        code: "CARD_FIELD_DERIVED",
+        fields: derivedAccountingFields,
+      });
+    }
+
+    const linkedOrder = existingCard.orderId
+      ? await Order.findById(existingCard.orderId).select("status accountingStatus customerTotal amountPaid")
+      : null;
+
+    // From the moment a case has a sale, the money lives on the sale. The covering fields on the
+    // card would otherwise drift away from it.
+    if (linkedOrder) {
+      const lockedMoneyFields = getChangedLockedCardMoneyFields(updateData, existingCard);
+      if (lockedMoneyFields.length) {
+        return res.status(409).json({
+          message: "This case has a sale; its money is tracked on the sale now.",
+          code: "CARD_FIELD_LOCKED",
+          fields: lockedMoneyFields,
+        });
+      }
+    }
+
     // Once the sale is closed, the card stage follows the sale. Without this, "Close sale" on a
     // closed sale could drag a Won case back to another stage and lie about the money.
-    if (Object.prototype.hasOwnProperty.call(updateData, "salesStage") && existingCard.orderId) {
-      const linkedOrder = await Order.findById(existingCard.orderId).select("status accountingStatus");
+    if (Object.prototype.hasOwnProperty.call(updateData, "salesStage") && linkedOrder) {
       if (isSaleFinanciallyClosed(linkedOrder)) {
         return res.status(409).json({
           message: "This sale is closed; its stage follows the order. Reopen it with an amendment to change the stage.",
@@ -315,7 +348,10 @@ router.patch("/:cardId", boardAuth("guest"), async (req: BoardAuthRequest, res: 
           message: `Cannot transition from "${existingCard.status}" to "${nextStatus}"`,
         });
       }
-      const requirementError = validateStatusRequirements(nextStatus, updateData, existingCard);
+      const statusValidationData = linkedOrder
+        ? { ...updateData, paymentStatus: cardPaymentStatusFromOrder(linkedOrder) }
+        : updateData;
+      const requirementError = validateStatusRequirements(nextStatus, statusValidationData, existingCard);
       if (requirementError) {
         return res.status(400).json({ message: requirementError });
       }

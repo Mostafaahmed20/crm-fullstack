@@ -46,6 +46,8 @@ type CaseDetailsFormProps = {
   customerNameReady: boolean;
   clientNeedReady: boolean;
   canSave: boolean;
+  /** The case has a sale, so its payment state comes from the sale. */
+  paymentStatusLocked?: boolean;
   isSaving: boolean;
   onSave: () => void;
   onCancel: () => void;
@@ -62,6 +64,7 @@ export function CaseDetailsForm({
   customerNameReady,
   clientNeedReady,
   canSave,
+  paymentStatusLocked = false,
   isSaving,
   onSave,
   onCancel,
@@ -201,11 +204,12 @@ export function CaseDetailsForm({
                     </div>
                     <div>
                       <label className="text-xs font-semibold text-[#64748B]">Payment status</label>
-                      <select value={values.paymentStatus} onChange={(e) => setField("paymentStatus", e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                      <select value={values.paymentStatus} disabled={paymentStatusLocked} onChange={(e) => setField("paymentStatus", e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43] disabled:bg-[#F1F5F9] disabled:text-[#64748B]">
                         {TRAVEL_PAYMENT_STATUSES.map((option) => (
                           <option key={option} value={option}>{option}</option>
                         ))}
                       </select>
+                      {paymentStatusLocked && <div className="mt-1 text-xs text-[#64748B]">Comes from the sale's payments.</div>}
                     </div>
                     <div className="md:col-span-2">
                       <label className="text-xs font-semibold text-[#64748B]">Agent</label>
@@ -249,22 +253,11 @@ export function CaseDetailsForm({
                   )}
 
                   <div className="mb-2 mt-5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#7B8AA0]">Accounting handoff</div>
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    <div>
-                      <label className="text-xs font-semibold text-[#64748B]">Accounting status</label>
-                      <select value={values.accountingStatus} onChange={(e) => setField("accountingStatus", e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
-                        {["Not ready", "Ready for accounting", "Sent to accounting", "Paid", "Closed"].map((option) => (
-                          <option key={option} value={option}>{option}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="text-xs font-semibold text-[#64748B]">Invoice or accounting reference</label>
-                      <Input dir="auto" value={values.accountingReference} onChange={(e) => setField("accountingReference", e.target.value)} placeholder="Invoice number" className="mt-1" />
-                    </div>
-                    <div className="md:col-span-2">
-                      <label className="text-xs font-semibold text-[#64748B]">Accounting notes</label>
-                      <Input dir="auto" value={values.accountingNotes} onChange={(e) => setField("accountingNotes", e.target.value)} placeholder="Handoff details, payment terms, commission" className="mt-1" />
+                  <div className="rounded-2xl border border-[#D9E5F4] bg-white px-4 py-3">
+                    <div className="text-sm font-medium text-[#102A43]">{values.accountingStatus || "Not ready"}</div>
+                    <div className="mt-1 text-xs text-[#64748B]">
+                      {values.accountingReference ? `Reference: ${values.accountingReference}. ` : ""}
+                      The sale owns this: hand it over, receive it and close it from the sale. {values.accountingNotes ? `Notes: ${values.accountingNotes}` : ""}
                     </div>
                   </div>
                 </div>

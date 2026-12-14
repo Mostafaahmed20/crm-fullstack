@@ -6,7 +6,7 @@ import { AuthRequest, authMiddleware, requireVerifiedEmail, requireWorkflowRole 
 import { isAccountingLocked } from "../lib/accountingReadiness.js";
 import { writeAuditEvent } from "../lib/audit.js";
 
-import { findAccessibleOrder, getAccessibleOrderFilter } from "../lib/orderAccess.js";
+import { findAccessibleOrder, getAccessibleOrderFilter, orderActor } from "../lib/orderAccess.js";
 import { describeLedgerDerivedOrderFields, getLedgerDerivedOrderFields } from "../lib/orderFinancialInput.js";
 import { nextOrderNumber, nextReservationReference } from "../models/Counter.js";
 
@@ -56,7 +56,7 @@ function sanitizeOrderPayload(body: Record<string, any>, preserveItemIds = false
 }
 
 router.get("/", async (req: AuthRequest, res: Response) => {
-  const orders = await Order.find(await getAccessibleOrderFilter(String(req.userId)))
+  const orders = await Order.find(await getAccessibleOrderFilter(orderActor(req)))
     .populate("customerId", "customerName agencyName email")
     .sort({ updatedAt: -1 })
     .limit(200);
@@ -86,7 +86,7 @@ router.get("/supplier-payables", async (req: AuthRequest, res: Response) => {
     return res.status(400).json({ message: "Invalid supplier invoice status filter" });
   }
 
-  const orders = await Order.find(await getAccessibleOrderFilter(String(req.userId)))
+  const orders = await Order.find(await getAccessibleOrderFilter(orderActor(req)))
     .populate("customerId", "customerName agencyName email")
     .select("orderNumber customerId currency items")
     .sort({ updatedAt: -1 });
@@ -141,7 +141,7 @@ router.get("/card-summaries", async (req: AuthRequest, res: Response) => {
   if (!cardIds.length) return res.json({ items: [] });
 
   const orders = await Order.find({
-    ...(await getAccessibleOrderFilter(String(req.userId))),
+    ...(await getAccessibleOrderFilter(orderActor(req))),
     sourceCardId: { $in: cardIds },
   })
     .select("orderNumber status accountingStatus currency customerTotal totalCost grossMargin amountPaid balance sourceCardId travelDate items")
@@ -180,7 +180,7 @@ router.get("/card-summaries", async (req: AuthRequest, res: Response) => {
 });
 
 router.get("/:id", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.id, String(req.userId));
+  const order = await findAccessibleOrder(req.params.id, orderActor(req));
   if (!order) {
     return res.status(404).json({ message: "Order not found" });
   }
@@ -221,7 +221,7 @@ router.patch("/:id", requireWorkflowRole("sales"), async (req: AuthRequest, res:
   if (ledgerFields.length) {
     return res.status(400).json({ message: `Cannot set derived order financial fields: ${describeLedgerDerivedOrderFields(ledgerFields)}.` });
   }
-  const order = await findAccessibleOrder(req.params.id, String(req.userId));
+  const order = await findAccessibleOrder(req.params.id, orderActor(req));
   if (!order) {
     return res.status(404).json({ message: "Order not found" });
   }
@@ -311,7 +311,7 @@ router.patch("/:id", requireWorkflowRole("sales"), async (req: AuthRequest, res:
 });
 
 router.post("/:id/items", requireWorkflowRole("sales"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.id, String(req.userId));
+  const order = await findAccessibleOrder(req.params.id, orderActor(req));
   if (!order) {
     return res.status(404).json({ message: "Order not found" });
   }

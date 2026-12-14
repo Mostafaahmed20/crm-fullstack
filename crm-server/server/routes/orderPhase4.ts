@@ -17,7 +17,7 @@ import { storeOrderAttachment, uploadOrderAttachment } from "../lib/orderAttachm
 import { getAttachmentDownloadUrl, normalizeUploadedFilename, safeUnlink } from "../lib/cloudinary.js";
 import { getSupplierSubmissionBlocker } from "../lib/clientPaymentVerification.js";
 
-import { findAccessibleOrder, getAccessibleOrderFilter } from "../lib/orderAccess.js";
+import { findAccessibleOrder, getAccessibleOrderFilter, orderActor } from "../lib/orderAccess.js";
 
 const router = Router();
 router.use(authMiddleware, requireVerifiedEmail);
@@ -58,7 +58,7 @@ function supplierUpdatesLocked(order: InstanceType<typeof Order>, req: AuthReque
 }
 
 router.get("/:orderId/fulfillment", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   const fulfillment = await OrderFulfillment.find({ orderId: order._id }).sort({ createdAt: -1 });
@@ -82,7 +82,7 @@ router.get("/:orderId/fulfillment", async (req: AuthRequest, res: Response) => {
 });
 
 router.post("/:orderId/fulfillment/:fulfillmentId/invoice-attachments", requireAnyWorkflowRole(["sales", "operations", "accounting"]), uploadOrderAttachment.single("file"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) {
     safeUnlink(req.file?.path);
     return res.status(404).json({ message: "Order not found" });
@@ -117,7 +117,7 @@ router.post("/:orderId/fulfillment/:fulfillmentId/invoice-attachments", requireA
 });
 
 router.post("/:orderId/fulfillment/:fulfillmentId/supplier-payments", requireWorkflowRole("accounting"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (supplierUpdatesLocked(order, req)) return res.status(409).json({ message: "Supplier payments are locked after the sale is closed" });
 
@@ -248,7 +248,7 @@ router.post("/:orderId/fulfillment/:fulfillmentId/supplier-payments", requireWor
 });
 
 router.post("/:orderId/fulfillment", requireAnyWorkflowRole(["sales", "operations", "accounting"]), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (supplierUpdatesLocked(order, req)) return res.status(409).json({ message: "Supplier bookings are restricted to accounting after handoff" });
 
@@ -307,7 +307,7 @@ router.post("/:orderId/fulfillment", requireAnyWorkflowRole(["sales", "operation
 });
 
 router.patch("/:orderId/fulfillment/:fulfillmentId", requireAnyWorkflowRole(["sales", "operations", "accounting"]), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
   if (supplierUpdatesLocked(order, req)) return res.status(409).json({ message: "Supplier updates after handoff are restricted to accounting" });
 
@@ -532,7 +532,7 @@ router.patch("/:orderId/fulfillment/:fulfillmentId", requireAnyWorkflowRole(["sa
   let savedFulfillment: typeof fulfillment | null = null;
   try {
     await session.withTransaction(async () => {
-      const accessFilter = await getAccessibleOrderFilter(String(req.userId));
+      const accessFilter = await getAccessibleOrderFilter(orderActor(req));
       const currentOrder = await Order.findOne({ _id: order._id, ...accessFilter }).session(session);
       const currentFulfillment = await OrderFulfillment.findOne({ _id: fulfillment._id, orderId: order._id }).session(session);
       if (!currentOrder || !currentFulfillment) {

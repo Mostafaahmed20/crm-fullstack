@@ -7,13 +7,13 @@ import { OrderFulfillment, buildSupplierReferenceDuplicateFilter } from "../mode
 import { AuthRequest, authMiddleware, requireVerifiedEmail, requireWorkflowRole, requireAnyWorkflowRole } from "../middleware/auth.js";
 import { getSupplierSubmissionBlocker } from "../lib/clientPaymentVerification.js";
 
-import { findAccessibleOrder, getAccessibleOrderFilter } from "../lib/orderAccess.js";
+import { findAccessibleOrder, getAccessibleOrderFilter, orderActor } from "../lib/orderAccess.js";
 
 const router = Router();
 router.use(authMiddleware, requireVerifiedEmail);
 
 router.post("/:orderId/quotes/:quoteId/accept", requireWorkflowRole("sales"), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   const quote = await OrderQuote.findOne({ _id: req.params.quoteId, orderId: order._id });
@@ -37,7 +37,7 @@ router.post("/:orderId/quotes/:quoteId/accept", requireWorkflowRole("sales"), as
 });
 
 router.get("/:orderId/settlement", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   const payments = await OrderPayment.find({ orderId: order._id });
@@ -53,7 +53,7 @@ router.get("/:orderId/settlement", async (req: AuthRequest, res: Response) => {
 });
 
 router.post("/:orderId/supplier-bookings", requireAnyWorkflowRole(["sales", "operations"]), async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   const clientPayments = await OrderPayment.find({ orderId: order._id });
@@ -98,7 +98,7 @@ router.post("/:orderId/supplier-bookings", requireAnyWorkflowRole(["sales", "ope
   let fulfillment: InstanceType<typeof OrderFulfillment> | null = null;
   try {
     await session.withTransaction(async () => {
-      const accessFilter = await getAccessibleOrderFilter(String(req.userId));
+      const accessFilter = await getAccessibleOrderFilter(orderActor(req));
       const currentOrder = await Order.findOne({ _id: order._id, ...accessFilter }).session(session);
       if (!currentOrder) throw new Error("Order not found");
 
@@ -140,7 +140,7 @@ router.post("/:orderId/supplier-bookings", requireAnyWorkflowRole(["sales", "ope
 });
 
 router.get("/:orderId/accepted-quote", async (req: AuthRequest, res: Response) => {
-  const order = await findAccessibleOrder(req.params.orderId, String(req.userId));
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
   if (!order) return res.status(404).json({ message: "Order not found" });
 
   const quote = await OrderQuote.findOne({ orderId: order._id, status: "accepted" }).sort({ version: -1 });

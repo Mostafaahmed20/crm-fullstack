@@ -4,11 +4,15 @@ import type { Card } from "./boardTypes";
 
 export type GlobalUserRole = "admin" | "user";
 
+export type WorkflowDepartment = "sales" | "operations" | "accounting";
+
 export type AdminUserRecord = {
   _id: string;
   username: string;
   email: string;
   role: GlobalUserRole;
+  /** Undefined on a legacy account: it keeps every department until an admin assigns them. */
+  workflowRoles?: WorkflowDepartment[];
   canViewAllAnalytics: boolean;
   emailVerified?: boolean;
   createdAt?: string;
@@ -21,6 +25,11 @@ function normalizeAdminUserRecord(input: any): AdminUserRecord {
     username: String(input?.username || "Unknown"),
     email: String(input?.email || ""),
     role: String(input?.role || "user").toLowerCase() === "admin" ? "admin" : "user",
+    workflowRoles: Array.isArray(input?.workflowRoles)
+      ? input.workflowRoles.filter((role: unknown): role is WorkflowDepartment =>
+          typeof role === "string" && ["sales", "operations", "accounting"].includes(role)
+        )
+      : undefined,
     canViewAllAnalytics: Boolean(input?.canViewAllAnalytics),
     emailVerified: typeof input?.emailVerified === "boolean" ? input.emailVerified : undefined,
     createdAt: typeof input?.createdAt === "string" ? input.createdAt : undefined,
@@ -224,6 +233,17 @@ export const adminUserApi = {
       method: "PATCH",
       headers: getAuthHeaders(),
       body: JSON.stringify({ canViewAllAnalytics }),
+    });
+    const raw = await handleResponse<any>(response);
+    return raw?.user ? normalizeAdminUserRecord(raw.user) : normalizeAdminUserRecord(raw);
+  },
+
+  /** Departments are what let an accountant reach the sales handed over to accounting. */
+  setWorkflowRoles: async (userId: string, workflowRoles: WorkflowDepartment[]) => {
+    const response = await fetch(`${API_URL}/api/users/admin/${encodeURIComponent(userId)}/workflow-roles`, {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ workflowRoles }),
     });
     const raw = await handleResponse<any>(response);
     return raw?.user ? normalizeAdminUserRecord(raw.user) : normalizeAdminUserRecord(raw);

@@ -92,7 +92,38 @@ export type OrderCardSummary = {
   nextPaymentDueAt: string | null;
 };
 
+/** A sale action that the API refused, carrying the checklist blockers when it sent them. */
+export class OrderActionError extends Error {
+  blockers: string[];
+  code?: string;
+  constructor(message: string, blockers: string[] = [], code?: string) {
+    super(message);
+    this.name = "OrderActionError";
+    this.blockers = blockers;
+    this.code = code;
+  }
+}
+
 export const orderApi = {
+  /** The real handoff: the checklist, the snapshot, the card mirror and the audit event. */
+  handoff: async (orderId: string) => {
+    const response = await fetch(`${API_URL}/api/orders/${orderId}/accounting/handoff`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new OrderActionError(
+        String(body?.message || "Could not send the sale to accounting"),
+        Array.isArray(body?.blockers) ? body.blockers.map(String) : [],
+        typeof body?.code === "string" ? body.code : undefined
+      );
+    }
+    return response.json() as Promise<{
+      order: { _id: string; orderNumber: string; accountingStatus: string };
+      snapshot: Record<string, unknown>;
+    }>;
+  },
   cardSummaries: async (cardIds: string[]) => {
     if (!cardIds.length) return [] as OrderCardSummary[];
     const params = new URLSearchParams({ cardIds: cardIds.slice(0, 100).join(",") });
