@@ -158,7 +158,7 @@ router.post("/", boardAuth("guest"), async (req: BoardAuthRequest, res: Response
     const card = new Card({
       title,
       subject: title,
-      requester: creator?.username || creator?.email || "",
+      requester: String(req.body?.requester || "").trim() || creator?.username || creator?.email || "",
       customerPhone: String(customerPhone || "").trim(),
       customerEmail: String(customerEmail || "").trim().toLowerCase(),
       bookingRef: nextBookingRef,
@@ -431,8 +431,15 @@ router.patch("/:cardId", boardAuth("guest"), async (req: BoardAuthRequest, res: 
       );
     }
 
+    // followUpChannel is an enum: an empty string is not a valid value and used to be stored
+    // silently, then crash the next card.save() (creating the sale) with a validation error.
+    if (Object.prototype.hasOwnProperty.call(updateData, "followUpChannel") && !String(updateData.followUpChannel || "").trim()) {
+      delete updateData.followUpChannel;
+    }
+
     const card = await Card.findByIdAndUpdate(req.params.cardId, updateData, {
       new: true,
+      runValidators: true,
     })
       .populate("creator", "username email")
       .populate("agent", "username email")

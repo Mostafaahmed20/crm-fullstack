@@ -446,6 +446,7 @@ export default function TicketsInbox() {
       await cardApi.create(boardId, listId, {
         title: parsed.name,
         description: parsed.request,
+        requester: parsed.name,
         agencyName: parsed.name,
         customerPhone: parsed.phone,
         source: "respond.io",

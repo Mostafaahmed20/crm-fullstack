@@ -1,6 +1,7 @@
 /**
  * Pulls a lead out of a pasted customer message (usually copied from respond.io).
- * It never invents a name: when the message has none it falls back to "Lead <last 4 digits>".
+ * It never invents a name: when the message has none it falls back to the phone number,
+ * because "Lead 7240" then travels into the customer profile, the quote and the reports.
  */
 
 export type ParsedLead = {
@@ -10,6 +11,9 @@ export type ParsedLead = {
 };
 
 const NAME_LABEL = /^\s*(?:name|full name|client|customer|contact|الاسم|اسم العميل)\s*[:\-–]\s*(.+)$/i;
+// "أنا أحمد بيلدي 0500..." / "my name is Ahmed" / "this is Ahmed" - a name written inside the sentence.
+const INLINE_NAME = /(?:^|[\s،,.!])(?:أنا|انا|اسمي|إسمي|معك|معاك|this is|i am|i'm|my name is)\s+([^\n،,0-9]{2,40})/i;
+const NAME_STOP_WORDS = new Set(["من", "في", "و", "عايز", "عاوز", "محتاج", "عندي", "لو", "سمحت", "بدي", "اريد", "أريد"]);
 const PHONE_RUN = /\+?\d[\d\s().-]{5,}\d/g;
 
 function digitsOnly(value: string): string {
@@ -78,6 +82,19 @@ export function parseLeadMessage(input: string): ParsedLead {
     }
   });
   if (!name) {
+    const inline = text.match(INLINE_NAME);
+    if (inline?.[1]) {
+      const words = inline[1]
+        .split(/\s+/)
+        .map((word) => word.trim())
+        .filter(Boolean)
+        .filter((word) => !NAME_STOP_WORDS.has(word))
+        .slice(0, 3);
+      const cleaned = words.join(" ").trim();
+      if (cleaned.length >= 2) name = cleaned;
+    }
+  }
+  if (!name) {
     const firstLineIndex = lines.findIndex((line) => line.trim());
     if (firstLineIndex >= 0 && looksLikeName(lines[firstLineIndex])) {
       name = lines[firstLineIndex].trim();
@@ -95,8 +112,7 @@ export function parseLeadMessage(input: string): ParsedLead {
     .trim();
   const request = remaining || text.trim();
 
-  const digits = digitsOnly(phone);
-  const fallbackName = digits.length >= 4 ? `Lead ${digits.slice(-4)}` : "Lead";
+  const fallbackName = phone.trim() || "Client";
 
   return {
     name: name || fallbackName,

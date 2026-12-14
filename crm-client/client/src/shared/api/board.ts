@@ -141,6 +141,7 @@ export const listApi = {
 
 // Card API
 export type CardCreateData = {
+  requester?: string;
   title: string;
   description?: string;
   customerPhone?: string;

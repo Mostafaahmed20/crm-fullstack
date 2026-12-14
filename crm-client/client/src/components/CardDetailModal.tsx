@@ -57,6 +57,7 @@ import { callLink, cardDisplayTitle, whatsappLink } from "@/lib/cardTitle";
 import { QuotationEditor } from "./QuotationEditor";
 import { TravelServicesPanel } from "./TravelServicesPanel";
 import { CaseDetailsDraft, CaseDetailsForm } from "@/features/cases/CaseDetailsForm";
+import { buildCaseDetailsPayload } from "@/features/cases/caseDetailsPayload";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
@@ -466,41 +467,40 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     if (!card || !isTicketDirty) return;
     setIsSavingTicketFields(true);
     try {
-      await handleTicketFieldUpdate({
+      await handleTicketFieldUpdate(buildCaseDetailsPayload({
         requester,
-        destination: destination.trim(),
-        bookingRef,
+        destination,
+        leadNeed,
+        travelDates,
+        leadBudget,
+        salesStage,
+        lossReason,
         agencyName,
         hotelName,
         supplierName,
+        bookingRef,
+        checkInDate,
+        checkOutDate,
+        arrivalDate,
         supplierConfirmationNumber,
         hotelConfirmationNumber,
         voucherNumber,
-        checkInDate: checkInDate || null,
-        checkOutDate: checkOutDate || null,
-        arrivalDate: arrivalDate || null,
-        paymentStatus,
-        coveringStatus,
-        source: ticketSource,
-        type: ticketType,
-        status: ticketStatus,
-        priority: ticketPriority,
-        group: ticketGroup,
-        agent: ticketAgent || null,
-        salesStage,
+        ticketSource,
         qualificationStatus,
-        leadNeed,
-        leadBudget,
-        travelDates,
-        lossReason,
-        followUpAt: followUpEnabled ? followUpAt || null : null,
-        followUpChannel: followUpEnabled ? followUpChannel : "",
-        followUpNote: followUpEnabled ? followUpNote : "",
-        followUpCompleted: followUpEnabled ? followUpCompleted : false,
+        ticketType,
+        ticketPriority,
+        ticketGroup,
+        paymentStatus,
+        ticketAgent,
+        followUpEnabled,
+        followUpAt,
+        followUpChannel,
+        followUpNote,
+        followUpCompleted,
         accountingStatus,
         accountingReference,
         accountingNotes,
-      } as any);
+      }) as any);
       toast.success("Ticket properties saved");
       setIsEditingTicketFields(false);
     } finally {
