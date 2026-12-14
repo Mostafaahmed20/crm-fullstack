@@ -108,10 +108,15 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
     const verificationToken = createRawToken();
     const verificationTokenHash = hashToken(verificationToken);
 
+    // A fresh install has no administrator at all, and only an administrator can open the
+    // Users page and hand out departments. So the first account owns the install.
+    const isFirstAccount = (await User.estimatedDocumentCount()) === 0;
+
     const user = new User({
       username: String(username).trim(),
       email: normalizedEmail,
       password,
+      ...(isFirstAccount ? { role: "admin" } : {}),
       workflowRoles: ["sales"],
       authProvider: "local",
       emailVerified: false,
@@ -227,12 +232,14 @@ router.post("/google", googleRateLimit, async (req: Request, res: Response) => {
 
     let user = await User.findOne({ email });
     if (!user) {
+      const isFirstAccount = (await User.estimatedDocumentCount()) === 0;
       user = new User({
         username: displayName,
         email,
         authProvider: "google",
         googleId,
         emailVerified: true,
+        ...(isFirstAccount ? { role: "admin" } : {}),
         workflowRoles: ["sales"],
       });
     } else {

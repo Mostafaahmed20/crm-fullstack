@@ -1,6 +1,6 @@
 import { Response, Router } from "express";
 
-import { authMiddleware, requireVerifiedEmail, requireWorkflowRole } from "../../middleware/auth.js";
+import { authMiddleware, requireAnyWorkflowRoleOrBoardAdmin, requireVerifiedEmail } from "../../middleware/auth.js";
 import { boardAuth, BoardAuthRequest } from "../../middleware/boardAuth.js";
 import { pickServiceInput, validateNewService, validateServiceInput } from "./serviceInput.js";
 import {
@@ -26,7 +26,7 @@ router.get("/:cardId/services", async (req: BoardAuthRequest, res: Response) => 
   res.json(await listServicesForCard(String(card._id)));
 });
 
-router.post("/:cardId/services", requireWorkflowRole("operations"), async (req: BoardAuthRequest, res: Response) => {
+router.post("/:cardId/services", requireAnyWorkflowRoleOrBoardAdmin(["sales", "operations"]), async (req: BoardAuthRequest, res: Response) => {
   const card = await findRequestForBoard(req.params.cardId, req.params.boardId);
   if (!card) return res.status(404).json({ message: NOT_FOUND });
   const data = pickServiceInput(req.body || {});
@@ -35,7 +35,7 @@ router.post("/:cardId/services", requireWorkflowRole("operations"), async (req: 
   res.status(201).json(await createServiceForCard(String(card._id), String(req.userId), data));
 });
 
-router.patch("/:cardId/services/:serviceId", requireWorkflowRole("operations"), async (req: BoardAuthRequest, res: Response) => {
+router.patch("/:cardId/services/:serviceId", requireAnyWorkflowRoleOrBoardAdmin(["sales", "operations"]), async (req: BoardAuthRequest, res: Response) => {
   const card = await findRequestForBoard(req.params.cardId, req.params.boardId);
   if (!card) return res.status(404).json({ message: NOT_FOUND });
   const data = pickServiceInput(req.body || {});
@@ -46,7 +46,7 @@ router.patch("/:cardId/services/:serviceId", requireWorkflowRole("operations"), 
   res.json(service);
 });
 
-router.delete("/:cardId/services/:serviceId", requireWorkflowRole("operations"), async (req: BoardAuthRequest, res: Response) => {
+router.delete("/:cardId/services/:serviceId", requireAnyWorkflowRoleOrBoardAdmin(["sales", "operations"]), async (req: BoardAuthRequest, res: Response) => {
   const card = await findRequestForBoard(req.params.cardId, req.params.boardId);
   if (!card) return res.status(404).json({ message: NOT_FOUND });
   const service = await deleteServiceForCard(String(card._id), req.params.serviceId);

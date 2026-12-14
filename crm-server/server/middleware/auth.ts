@@ -101,6 +101,23 @@ export function requireWorkflowRole(required: "sales" | "operations" | "accounti
   };
 }
 
+/**
+ * Department roles, or the board's own admin (its owner).
+ * Pricing a request is part of building the quote, so sales and operations both pass;
+ * the person who owns the board always does, whatever departments are ticked for them.
+ */
+export function requireAnyWorkflowRoleOrBoardAdmin(required: Array<"sales" | "operations" | "accounting">) {
+  return (req: AuthRequest & { boardRole?: string }, res: Response, next: NextFunction) => {
+    if (req.user?.role === "admin" || req.boardRole === "admin") return next();
+    if (required.some((role) => req.user?.workflowRoles?.includes(role))) return next();
+    return res.status(403).json({
+      message: `${required.map((role) => `${role[0].toUpperCase()}${role.slice(1)}`).join(" or ")} role required`,
+      code: "WORKFLOW_ROLE_REQUIRED",
+      requiredRoles: required,
+    });
+  };
+}
+
 export function requireAnyWorkflowRole(required: Array<"sales" | "operations" | "accounting">) {
   return (req: AuthRequest, res: Response, next: NextFunction) => {
     if (req.user?.role === "admin" || required.some((role) => req.user?.workflowRoles?.includes(role))) return next();
