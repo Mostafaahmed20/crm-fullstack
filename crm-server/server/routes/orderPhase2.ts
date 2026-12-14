@@ -208,7 +208,16 @@ router.post("/:orderId/payments/:paymentId/confirm-transfer", requireWorkflowRol
     message: `Client transfer confirmed by ${confirmedBy} via WhatsApp for order ${order.orderNumber}`,
     category: "finance",
     target: { id: payment._id, type: "order_payment", label: payment.paymentReference || order.orderNumber },
-    meta: { orderId: String(order._id), amount: payment.amount, currency: payment.currency, confirmedBy, notes: payment.accountantConfirmation.notes },
+    meta: {
+      orderId: String(order._id),
+      amount: payment.amount,
+      currency: payment.currency,
+      confirmedBy,
+      confirmedById: accountantId,
+      // The authenticated user who performed the confirmation, next to the accountant it names.
+      recordedBy: String(req.userId),
+      notes: payment.accountantConfirmation.notes,
+    },
   });
   res.json({ payment, order });
 });
