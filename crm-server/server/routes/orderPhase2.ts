@@ -205,7 +205,11 @@ router.post("/:orderId/payments/:paymentId/confirm-transfer", requireWorkflowRol
   await writeAuditEvent({
     req,
     action: "client_payment.whatsapp_confirmed",
-    message: `Client transfer confirmed by ${confirmedBy} via WhatsApp for order ${order.orderNumber}`,
+    // The message has to separate who pressed it from who verified it on WhatsApp, or the event
+    // reads as if the named accountant had done it.
+    message: String(req.userId) === accountantId
+      ? `${confirmedBy} confirmed the client transfer for order ${order.orderNumber} on WhatsApp`
+      : `${String(req.user?.username || req.user?.email || "A teammate")} recorded the confirmation for order ${order.orderNumber}, naming ${confirmedBy} as the accountant who verified it on WhatsApp`,
     category: "finance",
     target: { id: payment._id, type: "order_payment", label: payment.paymentReference || order.orderNumber },
     meta: {

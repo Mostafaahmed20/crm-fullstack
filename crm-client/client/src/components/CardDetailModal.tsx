@@ -58,6 +58,7 @@ import { QuotationEditor } from "./QuotationEditor";
 import { TravelServicesPanel } from "./TravelServicesPanel";
 import { CaseDetailsDraft, CaseDetailsForm } from "@/features/cases/CaseDetailsForm";
 import { buildCaseDetailsPayload } from "@/features/cases/caseDetailsPayload";
+import { OrderCoveringSummary } from "@/features/orders/OrderCoveringSummary";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
 
@@ -1625,7 +1626,10 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
         {boardId && card && <TravelServicesPanel boardId={boardId} requestId={card._id} />}
         {boardId && card && <QuotationEditor boardId={boardId} requestId={card._id} />}
 
-        {/* Covering Services */}
+        {/* Covering Services: the sale owns it once there is a sale; before that the case holds it. */}
+        {card?.orderId ? (
+          <OrderCoveringSummary orderId={String(card.orderId)} />
+        ) : (
         <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50/60">
           <div className="px-3 py-2.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
@@ -1885,6 +1889,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
             </div>
           )}
         </div>
+        )}
 
         {/* Labels */}
         {labels.length > 0 && (

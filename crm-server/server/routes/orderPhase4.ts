@@ -16,6 +16,8 @@ import { isAccountingClosed } from "../lib/accountingReadiness.js";
 import { storeOrderAttachment, uploadOrderAttachment } from "../lib/orderAttachments.js";
 import { getAttachmentDownloadUrl, normalizeUploadedFilename, safeUnlink } from "../lib/cloudinary.js";
 import { getSupplierSubmissionBlocker } from "../lib/clientPaymentVerification.js";
+import { COVERING_STATUSES, isCoveringStatus } from "../lib/covering.js";
+import { writeAuditEvent } from "../lib/audit.js";
 
 import { findAccessibleOrder, getAccessibleOrderFilter, orderActor } from "../lib/orderAccess.js";
 
@@ -56,6 +58,46 @@ function supplierUpdatesLocked(order: InstanceType<typeof Order>, req: AuthReque
   }
   return false;
 }
+
+/**
+ * Covering: how the supplier cost of the sale is paid (by VCC, invoiced to the agency) and what was
+ * actually paid to the hotel. It lives on the sale; the case reads it from here.
+ */
+router.patch("/:orderId/covering", requireAnyWorkflowRole(["sales", "operations"]), async (req: AuthRequest, res: Response) => {
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
+  if (!order) return res.status(404).json({ message: "Order not found" });
+  if (isAccountingClosed(order.accountingStatus)) {
+    return res.status(409).json({ message: "The sale is closed in accounting; reopen it with an amendment to change the covering" });
+  }
+
+  const hasStatus = Object.prototype.hasOwnProperty.call(req.body || {}, "coveringStatus");
+  const hasAmount = Object.prototype.hasOwnProperty.call(req.body || {}, "netPaidToHotel");
+  if (!hasStatus && !hasAmount) {
+    return res.status(400).json({ message: "Send coveringStatus or netPaidToHotel" });
+  }
+  if (hasStatus && !isCoveringStatus(req.body.coveringStatus)) {
+    return res.status(400).json({ message: `Covering status must be one of ${COVERING_STATUSES.join(", ")}` });
+  }
+  const netPaidToHotel = hasAmount ? Number(req.body.netPaidToHotel) : Number(order.netPaidToHotel || 0);
+  if (!Number.isFinite(netPaidToHotel) || netPaidToHotel < 0) {
+    return res.status(400).json({ message: "Net paid to the hotel must be zero or more" });
+  }
+
+  const before = { coveringStatus: order.coveringStatus, netPaidToHotel: Number(order.netPaidToHotel || 0) };
+  if (hasStatus) order.coveringStatus = req.body.coveringStatus;
+  if (hasAmount) order.netPaidToHotel = Math.round(netPaidToHotel * 100) / 100;
+  await order.save();
+
+  await writeAuditEvent({
+    req,
+    action: "order.covering_updated",
+    message: `Covering updated for order ${order.orderNumber}`,
+    category: "finance",
+    target: { id: order._id, type: "order", label: order.orderNumber },
+    meta: { before, after: { coveringStatus: order.coveringStatus, netPaidToHotel: order.netPaidToHotel } },
+  });
+  res.json(order);
+});
 
 router.get("/:orderId/fulfillment", async (req: AuthRequest, res: Response) => {
   const order = await findAccessibleOrder(req.params.orderId, orderActor(req));

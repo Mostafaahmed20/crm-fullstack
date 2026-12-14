@@ -59,7 +59,7 @@ async function main() {
   const withSale = cards.filter((card) => Boolean(card.orderId));
   const orders = withSale.length
     ? await Order.find({ _id: { $in: withSale.map((card) => card.orderId) } })
-        .select("orderNumber accountingStatus accountingReference accountingNotes customerTotal supplierCost amountPaid items")
+        .select("orderNumber accountingStatus accountingReference accountingNotes customerTotal supplierCost amountPaid coveringStatus netPaidToHotel items")
         .lean()
     : [];
   const orderById = new Map(orders.map((order) => [String(order._id), order]));
@@ -141,16 +141,18 @@ async function main() {
       else note("sellToAgency", `${card.title}: card ${sellToAgency} vs sale total ${order.customerTotal}`);
     }
 
-    const netPaidToHotel = Number(card.netPaidToHotel || 0);
-    if (netPaidToHotel > 0) {
-      byField.get("netPaidToHotel")!.holding += 1;
-      const supplierPaid = supplierPaidByOrder.get(String(order._id)) || 0;
-      if (sameMoney(netPaidToHotel, supplierPaid)) byField.get("netPaidToHotel")!.matches += 1;
-      else if (!supplierPaid) {
+    const cardNetPaid = Number(card.netPaidToHotel || 0);
+    const orderNetPaid = Number(order.netPaidToHotel || 0);
+    const supplierPaid = supplierPaidByOrder.get(String(order._id)) || 0;
+    if (cardNetPaid > 0 || orderNetPaid > 0) {
+      if (cardNetPaid > 0) byField.get("netPaidToHotel")!.holding += 1;
+      if (sameMoney(cardNetPaid, orderNetPaid)) byField.get("netPaidToHotel")!.matches += 1;
+      else if (orderNetPaid <= 0) {
+        // The sale has no figure yet: the card value is the only record, so it is a backfill.
         byField.get("netPaidToHotel")!.onlyOnCard += 1;
-        note("netPaidToHotel", `${card.title}: card ${netPaidToHotel}, no supplier payment recorded on the sale`);
+        note("netPaidToHotel", `${card.title}: card ${cardNetPaid}, the sale still says 0`);
       } else {
-        note("netPaidToHotel", `${card.title}: card ${netPaidToHotel} vs supplier paid ${supplierPaid}`);
+        note("netPaidToHotel", `${card.title}: card ${cardNetPaid} vs sale ${orderNetPaid}${supplierPaid ? ` (supplier payments total ${supplierPaid})` : ""}`);
       }
     }
 
@@ -169,9 +171,15 @@ async function main() {
     const coveringStatus = String(card.coveringStatus || "");
     if (coveringStatus && coveringStatus !== "Requested") {
       byField.get("coveringStatus")!.holding += 1;
-      // Nothing on the sale carries a covering stage, so every value here has no other owner.
-      byField.get("coveringStatus")!.onlyOnCard += 1;
-      note("coveringStatus", `${card.title}: "${coveringStatus}" exists only on the card`);
+      const expected = String(order.coveringStatus || "Requested");
+      if (sameText(coveringStatus, expected)) byField.get("coveringStatus")!.matches += 1;
+      else if (expected === "Requested") {
+        // The sale never had a covering stage: this is a backfill, not a value to drop.
+        byField.get("coveringStatus")!.onlyOnCard += 1;
+        note("coveringStatus", `${card.title}: card "${coveringStatus}", the sale still says "Requested"`);
+      } else {
+        note("coveringStatus", `${card.title}: card "${coveringStatus}" vs sale "${expected}"`);
+      }
     }
 
     if (cardHasDiff) cardsWithAnyDiff += 1;

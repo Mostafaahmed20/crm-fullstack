@@ -144,7 +144,7 @@ router.get("/card-summaries", async (req: AuthRequest, res: Response) => {
     ...(await getAccessibleOrderFilter(orderActor(req))),
     sourceCardId: { $in: cardIds },
   })
-    .select("orderNumber status accountingStatus currency customerTotal totalCost grossMargin amountPaid balance sourceCardId travelDate items")
+    .select("orderNumber status accountingStatus currency customerTotal totalCost grossMargin amountPaid balance coveringStatus netPaidToHotel sourceCardId travelDate items")
     .sort({ createdAt: -1 });
 
   const paymentDocs = orders.length
@@ -171,6 +171,8 @@ router.get("/card-summaries", async (req: AuthRequest, res: Response) => {
       paid: totals.paid,
       pendingAmount: totals.pending,
       balance,
+      coveringStatus: order.coveringStatus || "Requested",
+      netPaidToHotel: Number(order.netPaidToHotel || 0),
       // The data model has no client-payment due date; the trip start is the deadline the team works to.
       nextPaymentDueAt: balance > 0 && order.travelDate ? order.travelDate : null,
     };

@@ -112,6 +112,9 @@ export interface IOrder extends Document {
   grossMargin: number;
   amountPaid: number;
   balance: number;
+  /** How the hotel cost is covered; the card reads it from the sale. */
+  coveringStatus?: "Requested" | "Paid by VCC" | "Invoiced to agency";
+  netPaidToHotel?: number;
   source?: string;
   sourceCardId?: mongoose.Types.ObjectId | string;
   sourceQuotationId?: mongoose.Types.ObjectId | string;
@@ -281,6 +284,14 @@ const orderSchema = new mongoose.Schema<IOrder>(
     grossMargin: { type: Number, default: 0 },
     amountPaid: { type: Number, default: 0 },
     balance: { type: Number, default: 0 },
+    // How the hotel cost is covered. It used to live on the card only, so the sale could not say
+    // how its own supplier cost was paid; the card now reads it from here.
+    coveringStatus: {
+      type: String,
+      enum: ["Requested", "Paid by VCC", "Invoiced to agency"],
+      default: "Requested",
+    },
+    netPaidToHotel: { type: Number, default: 0, min: 0 },
     source: { type: String, default: "manual" },
     sourceCardId: { type: mongoose.Schema.Types.ObjectId, ref: "Card", unique: true, sparse: true },
     sourceQuotationId: { type: mongoose.Schema.Types.ObjectId, ref: "Quotation" },
