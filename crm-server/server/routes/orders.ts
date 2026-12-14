@@ -172,16 +172,17 @@ router.get("/card-summaries", async (req: AuthRequest, res: Response) => {
       grossMargin: Number(order.grossMargin || 0),
       paid: payment.verifiedPaid,
       pendingAmount: payment.pendingPaid,
-      // One meaning: what is still owed with no payment recorded against it.
-      balance: payment.balanceDue,
+      // What is actually still uncollected. The after-pending figure travels next to it.
+      balance: payment.verifiedOutstanding,
       paymentStatus: payment.paymentStatus,
       verifiedPaid: payment.verifiedPaid,
       pendingPaid: payment.pendingPaid,
-      balanceDue: payment.balanceDue,
+      verifiedOutstanding: payment.verifiedOutstanding,
+      outstandingAfterPending: payment.outstandingAfterPending,
       coveringStatus: order.coveringStatus || "Requested",
       netPaidToHotel: Number(order.netPaidToHotel || 0),
       // The data model has no client-payment due date; the trip start is the deadline the team works to.
-      nextPaymentDueAt: payment.balanceDue > 0 && order.travelDate ? order.travelDate : null,
+      nextPaymentDueAt: payment.verifiedOutstanding > 0 && order.travelDate ? order.travelDate : null,
     };
   });
 

@@ -1017,8 +1017,8 @@ export default function TicketsInbox() {
                           <span className="rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-semibold text-[#4338CA]">
                             {({ not_ready: "Not sent to accounting", sent: "With accounting", received: "Received by accounting", closed: "Closed in accounting" } as Record<string, string>)[String(orderSummary.accountingStatus || "not_ready")] || orderSummary.accountingStatus}
                           </span>
-                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${orderSummary.paymentStatus === "paid" ? "bg-[#DDF7EA] text-[#0F8A5F]" : orderSummary.paymentStatus === "partially_paid" ? "bg-[#FFF4DB] text-[#8A5A00]" : "bg-[#F1F5F9] text-[#486581]"}`}>
-                            {({ unpaid: "Unpaid", partially_paid: "Partially paid", paid: "Paid" } as Record<string, string>)[String(orderSummary.paymentStatus || "unpaid")] || "Unpaid"}
+                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${orderSummary.paymentStatus === "paid" ? "bg-[#DDF7EA] text-[#0F8A5F]" : orderSummary.paymentStatus === "partially_paid" ? "bg-[#FFF4DB] text-[#8A5A00]" : orderSummary.paymentStatus === "pending_verification" ? "bg-[#E6F0FF] text-[#1D4ED8]" : "bg-[#F1F5F9] text-[#486581]"}`}>
+                            {({ unpaid: "Unpaid", pending_verification: "Pending verification", partially_paid: "Partially paid", paid: "Paid" } as Record<string, string>)[String(orderSummary.paymentStatus || "unpaid")] || "Unpaid"}
                           </span>
                           <span>{orderSummary.servicesCount} service{orderSummary.servicesCount === 1 ? "" : "s"}</span>
                           <span>Total {formatMoney(orderSummary.servicesTotal, orderSummary.currency)}</span>

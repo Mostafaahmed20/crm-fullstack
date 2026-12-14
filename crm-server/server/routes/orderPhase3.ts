@@ -3,6 +3,7 @@ import { Response, Router } from "express";
 import { Order, deriveOrderStatusAfterSupplierBooking } from "../models/Order.js";
 import { OrderQuote, applyQuoteAcceptance, calculateQuoteTotal } from "../models/OrderQuote.js";
 import { OrderPayment, calculateOrderPaymentTotals, calculateOrderSettlement } from "../models/OrderPayment.js";
+import { getOrderPaymentState } from "../lib/orderPaymentState.js";
 import { OrderFulfillment, buildSupplierReferenceDuplicateFilter } from "../models/OrderFulfillment.js";
 import { AuthRequest, authMiddleware, requireVerifiedEmail, requireWorkflowRole, requireAnyWorkflowRole } from "../middleware/auth.js";
 import { getSupplierSubmissionBlocker } from "../lib/clientPaymentVerification.js";
@@ -49,7 +50,13 @@ router.get("/:orderId/settlement", async (req: AuthRequest, res: Response) => {
     pending: totals.pending,
   });
 
-  res.json({ totals, settlement, orderStatus: order.status });
+  res.json({
+    totals,
+    settlement,
+    // One payment state, with the verified outstanding kept apart from the after-pending figure.
+    payment: getOrderPaymentState(order, payments.map((payment) => ({ amount: payment.amount, status: payment.status }))),
+    orderStatus: order.status,
+  });
 });
 
 router.post("/:orderId/supplier-bookings", requireAnyWorkflowRole(["sales", "operations"]), async (req: AuthRequest, res: Response) => {

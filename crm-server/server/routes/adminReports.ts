@@ -7,7 +7,7 @@ import { Card } from "../models/Card.js";
 import { CustomerProfile } from "../models/CustomerProfile.js";
 import { List } from "../models/List.js";
 import { Order } from "../models/Order.js";
-import { OrderPayment, calculateOrderPaymentTotals, calculateOrderSettlement } from "../models/OrderPayment.js";
+import { OrderPayment, calculateOrderPaymentTotals } from "../models/OrderPayment.js";
 import { OrderTraveler } from "../models/OrderTraveler.js";
 import { Quotation } from "../models/Quotation.js";
 import { TravelService } from "../models/TravelService.js";
@@ -69,14 +69,15 @@ export function financialsFor(card: any, order: any, payments: any[], services: 
   const paid = order ? totals.paid : (String(card.paymentStatus).toLowerCase() === "paid" ? sellingPrice : 0);
   const refunded = order ? totals.refunded : 0;
   const pending = order ? totals.pending : (String(card.paymentStatus).toLowerCase() === "partially paid" ? Math.max(sellingPrice - paid, 0) : 0);
-  const settlement = order
-    ? calculateOrderSettlement({ customerTotal: sellingPrice, paid, refunded, pending })
-    : null;
-  const balance = settlement?.balanceDue ?? Math.max(sellingPrice - paid, 0);
+  // Verified money only: a transfer nobody has confirmed must not shrink what is still owed.
+  const balance = Math.max(sellingPrice - paid, 0);
   const profit = order ? Number(order.grossMargin ?? sellingPrice - netCost) : sellingPrice - netCost;
   const revenueWithoutVat = profit / 1.15;
   const paymentStatus = order
-    ? balance <= 0 ? "Paid" : paid > 0 || pending > 0 ? "Partially paid" : "Unpaid"
+    ? balance <= 0 ? "Paid"
+      : paid > 0 ? "Partially paid"
+        : pending > 0 ? "Pending verification"
+          : "Unpaid"
     : String(card.paymentStatus || "Unpaid");
   return {
     currency,
