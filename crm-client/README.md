@@ -9,6 +9,7 @@ This project is configured for Netlify with `netlify.toml`.
 - SPA redirect: `/* -> /index.html`
 
 ### Required Netlify environment variables
+        
 
 Set these in Netlify Site settings -> Environment variables:
 
@@ -18,3 +19,5 @@ Set these in Netlify Site settings -> Environment variables:
 - `VITE_APP_ID`
 - `VITE_FRONTEND_FORGE_API_KEY`
 - `VITE_FRONTEND_FORGE_API_URL`
+
+-                     
