@@ -27,7 +27,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: crm-client/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run build -- --base=/crm-fullstack/
+      - run: pnpm exec vite build --base=/crm-fullstack/
         env:
           VITE_API_URL: https://crm-fullstack-production-3cf4963b.up.railway.app
       - run: cp dist/public/index.html dist/public/404.html
