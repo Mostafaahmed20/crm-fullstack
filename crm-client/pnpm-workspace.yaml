@@ -1,1 +1,5 @@
-onlyBuiltDependencies: '["@tailwindcss/oxide","esbuild"]'
+packages:
+  - "."
+onlyBuiltDependencies:
+  - "@tailwindcss/oxide"
+  - "esbuild"
