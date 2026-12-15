@@ -54,7 +54,11 @@ async function trySendEmailWithFallback({
   } catch (error: any) {
     const message = String(error?.message || "");
     if (isProd) {
-      throw error;
+      console.error(
+        `[EMAIL-SEND-FAILED] Could not send email to ${to}. Reason: ${message || "unknown"}`,
+        error
+      );
+      return { delivered: false as const, reason: message || "email_delivery_failed" };
     }
 
     const url = `${appBaseUrl}${fallbackPath}?token=${encodeURIComponent(fallbackToken)}&email=${encodeURIComponent(to)}`;
@@ -133,10 +137,18 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
       fallbackToken: verificationToken,
     });
 
-    if (!sendResult.delivered && sendResult.devUrl) {
+    if (!sendResult.delivered && "devUrl" in sendResult && sendResult.devUrl) {
       return res.status(201).json({
         message: "Account created. Email delivery is restricted in development; use the dev verification link.",
         devVerificationUrl: sendResult.devUrl,
+      });
+    }
+
+    if (!sendResult.delivered) {
+      return res.status(201).json({
+        message:
+          "Account created. The verification email could not be sent right now; an admin can verify the account.",
+        code: "VERIFICATION_EMAIL_FAILED",
       });
     }
 
