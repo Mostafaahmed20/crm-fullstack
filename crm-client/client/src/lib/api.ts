@@ -2387,3 +2387,114 @@ export const notificationApi = {
     );
   },
 };
+
+export type ReservationLookupResult = {
+  reservationRef: string;
+  lead: {
+    _id: string;
+    title: string;
+    customerName: string;
+    customerPhone: string;
+    customerEmail: string;
+    destination: string;
+    travelDates: string;
+    checkInDate?: string;
+    checkOutDate?: string;
+    adultCount: number;
+    childCount: number;
+    travelerCount: number;
+    travelServices: string[];
+    salesStage: string;
+    status: string;
+    source: string;
+    leadNeed: string;
+    description: string;
+    agent: Member | null;
+    createdAt?: string;
+  } | null;
+  workspace: { boardId: string; boardTitle: string; listTitle: string } | null;
+  order: {
+    _id: string;
+    orderNumber: string;
+    status: string;
+    accountingStatus: string;
+    currency: string;
+    customerTotal: number;
+    supplierCost: number;
+    grossMargin: number;
+    amountPaid: number;
+    balance: number;
+  } | null;
+};
+
+export const reservationApi = {
+  lookup: async (reference: string) => {
+    const response = await fetch(`${API_URL}/api/reservations/lookup/${encodeURIComponent(reference)}`, {
+      headers: getAuthHeaders(),
+    });
+    return handleResponse<ReservationLookupResult>(response);
+  },
+};
+
+export type ConfirmedLeadReportRow = {
+  lead: Card & {
+    agencyName?: string;
+    customerPhone?: string;
+    customerEmail?: string;
+    accountingStatus?: string;
+    accountingReference?: string;
+    accountingNotes?: string;
+    followUpAt?: string;
+    followUpChannel?: string;
+    followUpNote?: string;
+    qualificationStatus?: string;
+    leadBudget?: number;
+  };
+  board: { _id: string; title: string } | null;
+  list: { _id: string; title: string; board: string } | null;
+  agent: { _id: string; username: string; email: string };
+  quotation: { version?: number; status?: string; currency?: string; lines?: { serviceType?: string; description?: string; quantity?: number; netRate?: number; sellingRate?: number; supplierName?: string }[] } | null;
+  order: { orderNumber?: string; status?: string; accountingStatus?: string; accountingReference?: string; accountingNotes?: string } | null;
+  customer: { _id: string; name: string; agencyName: string; phone: string; email: string; location: string; country: string };
+  travelers: { firstName: string; lastName: string; phone?: string }[];
+  services: { type?: string; title?: string; supplierName?: string; quantity?: number; netCost?: number; sellingPrice?: number; currency?: string }[];
+  payments: { _id: string; amount: number; currency: string; status: string; paymentReference?: string; attachments: { name: string; url: string }[] }[];
+  financials: { currency: string; netCost: number; sellingPrice: number; profit: number; revenueWithoutVat: number; marginPercent: number; paid: number; refunded: number; pending: number; balance: number; paymentStatus: string };
+};
+
+type ConfirmedLeadsReportTotals = {
+  confirmedLeads: number;
+  sellingPrice: number;
+  netCost: number;
+  profit: number;
+  revenueWithoutVat: number;
+  paid: number;
+  balance: number;
+};
+
+type ConfirmedLeadsCurrencyTotal = ConfirmedLeadsReportTotals & { currency: string };
+type ConfirmedLeadsAgentTotal = Omit<ConfirmedLeadsCurrencyTotal, "confirmedLeads"> & { agentId: string; username: string; leads: number };
+export type ConfirmedLeadsReportResponse = {
+  scope: "global-admin";
+  generatedAt: string;
+  items: ConfirmedLeadReportRow[];
+  agents: (Member & { role: string })[];
+  summary: ConfirmedLeadsReportTotals;
+  currencyTotals: ConfirmedLeadsCurrencyTotal[];
+  byAgent: ConfirmedLeadsAgentTotal[];
+  pagination: { page: number; limit: number; total: number; totalPages: number; hasNext: boolean };
+  filters: { q: string; agentId: string; dateFrom: string; dateTo: string };
+};
+
+export const adminReportsApi = {
+  getConfirmedLeads: async (filters: { q?: string; agentId?: string; dateFrom?: string; dateTo?: string; limit?: number; page?: number } = {}) => {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => {
+      if (value !== undefined && value !== "") params.set(key, String(value));
+    });
+    const response = await fetch(`${API_URL}/api/admin/reports/confirmed-leads${params.size ? `?${params.toString()}` : ""}`, {
+      headers: getAuthHeaders(),
+    });
+    return handleResponse<ConfirmedLeadsReportResponse>(response);
+  },
+};
