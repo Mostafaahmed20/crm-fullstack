@@ -60,25 +60,27 @@ export function financialsFor(card: any, order: any, payments: any[], services: 
   const totals = calculateOrderPaymentTotals(payments.map((payment) => ({ amount: payment.amount, status: payment.status })));
   // Orders are the accounting source of truth. Quotation/travel-service lines
   // are only used for legacy confirmed leads that have no order yet.
+  // The sale owns the money. A card without a sale contributes no money at all; the only fallback
+  // left is quotation/travel-service lines on a legacy confirmed lead that never got a sale.
   const netCost = order
     ? Number(order.totalCost ?? order.supplierCost ?? 0)
-    : services.length ? serviceTotals.netCost : Number(card.netPaidToHotel ?? 0);
+    : services.length ? serviceTotals.netCost : 0;
   const sellingPrice = order
     ? Number(order.customerTotal ?? 0)
-    : services.length ? serviceTotals.sellingPrice : Number(card.sellToAgency ?? 0);
-  const paid = order ? totals.paid : (String(card.paymentStatus).toLowerCase() === "paid" ? sellingPrice : 0);
+    : services.length ? serviceTotals.sellingPrice : 0;
+  const paid = order ? totals.paid : 0;
   const refunded = order ? totals.refunded : 0;
-  const pending = order ? totals.pending : (String(card.paymentStatus).toLowerCase() === "partially paid" ? Math.max(sellingPrice - paid, 0) : 0);
+  const pending = order ? totals.pending : 0;
   // Verified money only: a transfer nobody has confirmed must not shrink what is still owed.
   const balance = Math.max(sellingPrice - paid, 0);
   const profit = order ? Number(order.grossMargin ?? sellingPrice - netCost) : sellingPrice - netCost;
   const revenueWithoutVat = profit / 1.15;
-  const paymentStatus = order
-    ? balance <= 0 ? "Paid"
+  const paymentStatus = !order
+    ? "Unpaid"
+    : balance <= 0 ? "Paid"
       : paid > 0 ? "Partially paid"
         : pending > 0 ? "Pending verification"
-          : "Unpaid"
-    : String(card.paymentStatus || "Unpaid");
+          : "Unpaid";
   return {
     currency,
     netCost,

@@ -1,5 +1,14 @@
 import mongoose, { Document } from "mongoose";
 
+/**
+ * A card is the travel request and the sales intent; it carries no money.
+ *
+ * Payment state, covering, the supplier cost and the service lines all belong to the sale
+ * (Order / OrderPayment / OrderFulfillment). The card used to keep copies, and the copies drifted:
+ * a case could read "Paid" while the sale had collected nothing. Anything a case shows about money
+ * is read from its sale through the order summary.
+ */
+
 export interface ICard extends Document {
   kind?: "ticket" | "daily_task";
   title: string;
@@ -9,6 +18,10 @@ export interface ICard extends Document {
   customerPhone?: string;
   customerEmail?: string;
   bookingRef?: string;
+  /** Set by the reservations flow; the schema keeps it loose so old cards still load. */
+  reservationRef?: string;
+  adultCount?: number;
+  childCount?: number;
   agencyName?: string;
   destination?: string;
   travelerCount?: number;
@@ -21,10 +34,6 @@ export interface ICard extends Document {
   checkInDate?: Date;
   checkOutDate?: Date;
   arrivalDate?: Date;
-  paymentStatus?: string;
-  coveringStatus?: "Requested" | "Paid by VCC" | "Invoiced to agency";
-  netPaidToHotel?: number;
-  sellToAgency?: number;
   type?: string;
   status?: string;
   businessDate?: string;
@@ -128,16 +137,6 @@ export interface ICard extends Document {
     title: string;
     items: { _id?: mongoose.Types.ObjectId; text: string; completed: boolean }[];
   }[];
-  serviceOrders: {
-    _id?: mongoose.Types.ObjectId;
-    service: string;
-    quantity: number;
-    price: number;
-    currency: string;
-    status: "Requested" | "In Progress" | "Completed" | "Cancelled";
-    paymentStatus: "Unpaid" | "Partially paid" | "Paid";
-    notes?: string;
-  }[];
   cover?: string;
   archived: boolean;
   slaType?: string;
@@ -175,13 +174,6 @@ export const CARD_STATUSES = [
   "carried_forward",
 ] as const;
 
-export const CARD_PAYMENT_STATUSES = [
-  "Not required",
-  "Pending",
-  "Partially paid",
-  "Paid",
-] as const;
-
 const cardSchema = new mongoose.Schema<ICard>(
   {
     kind: { type: String, enum: CARD_KINDS, default: "ticket", index: true },
@@ -206,14 +198,6 @@ const cardSchema = new mongoose.Schema<ICard>(
     checkInDate: { type: Date },
     checkOutDate: { type: Date },
     arrivalDate: { type: Date },
-    paymentStatus: { type: String, enum: CARD_PAYMENT_STATUSES, default: "Not required" },
-    coveringStatus: {
-      type: String,
-      enum: ["Requested", "Paid by VCC", "Invoiced to agency"],
-      default: "Requested",
-    },
-    netPaidToHotel: { type: Number, default: 0 },
-    sellToAgency: { type: Number, default: 0 },
     type: { type: String, default: "Booking request" },
     status: { type: String, enum: CARD_STATUSES, default: "New" },
     businessDate: { type: String, default: "", index: true },
@@ -348,25 +332,6 @@ const cardSchema = new mongoose.Schema<ICard>(
             completed: { type: Boolean, default: false },
           },
         ],
-      },
-    ],
-    serviceOrders: [
-      {
-        service: { type: String, default: "" },
-        quantity: { type: Number, default: 1 },
-        price: { type: Number, default: 0 },
-        currency: { type: String, default: "USD" },
-        status: {
-          type: String,
-          enum: ["Requested", "In Progress", "Completed", "Cancelled"],
-          default: "Requested",
-        },
-        paymentStatus: {
-          type: String,
-          enum: ["Unpaid", "Partially paid", "Paid"],
-          default: "Unpaid",
-        },
-        notes: { type: String, default: "" },
       },
     ],
     cover: { type: String },

@@ -23,7 +23,6 @@ export function buildCaseDetailsPayload(draft: CaseDetailsDraft): CaseDetailsPay
     checkInDate: draft.checkInDate || null,
     checkOutDate: draft.checkOutDate || null,
     arrivalDate: draft.arrivalDate || null,
-    paymentStatus: draft.paymentStatus,
     source: draft.ticketSource,
     type: draft.ticketType,
     priority: draft.ticketPriority,

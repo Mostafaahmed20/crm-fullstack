@@ -10,7 +10,6 @@ import {
   Attachment,
   Checklist,
   ChecklistItem,
-  ServiceOrder,
   LABEL_COLORS,
   TRAVEL_TICKET_STATUSES,
   TRAVEL_PAYMENT_STATUSES,
@@ -162,10 +161,6 @@ export function CardDetailModal({
   const [checkInDate, setCheckInDate] = useState("");
   const [checkOutDate, setCheckOutDate] = useState("");
   const [arrivalDate, setArrivalDate] = useState("");
-  const [paymentStatus, setPaymentStatus] = useState("Not required");
-  const [coveringStatus, setCoveringStatus] = useState<"Requested" | "Paid by VCC" | "Invoiced to agency">("Requested");
-  const [netPaidToHotel, setNetPaidToHotel] = useState(0);
-  const [sellToAgency, setSellToAgency] = useState(0);
   const [ticketType, setTicketType] = useState("Booking request");
   const [ticketStatus, setTicketStatus] = useState("Requested");
   const [ticketPriority, setTicketPriority] = useState("Medium");
@@ -201,9 +196,6 @@ export function CardDetailModal({
   const [dueDate, setDueDate] = useState("");
   const [dueComplete, setDueComplete] = useState(false);
   const [checklists, setChecklists] = useState<Checklist[]>([]);
-  const [serviceOrders, setServiceOrders] = useState<ServiceOrder[]>([]);
-  const [showServiceOrders, setShowServiceOrders] = useState(false);
-  const [showCoveringBookingDetails, setShowCoveringBookingDetails] = useState(false);
   const [cover, setCover] = useState("");
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [isEditingDescription, setIsEditingDescription] = useState(false);
@@ -249,10 +241,6 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       setCheckInDate(card.checkInDate ? new Date(card.checkInDate).toISOString().split("T")[0] : "");
       setCheckOutDate(card.checkOutDate ? new Date(card.checkOutDate).toISOString().split("T")[0] : "");
       setArrivalDate(card.arrivalDate ? new Date(card.arrivalDate).toISOString().split("T")[0] : "");
-      setPaymentStatus(card.paymentStatus || "Not required");
-      setCoveringStatus((card.coveringStatus as "Requested" | "Paid by VCC" | "Invoiced to agency") || "Requested");
-      setNetPaidToHotel(Number(card.netPaidToHotel || 0));
-      setSellToAgency(Number(card.sellToAgency || 0));
       setTicketType(card.type || "Booking request");
       setTicketStatus(card.status || "Requested");
       setTicketPriority(card.priority || "Medium");
@@ -290,9 +278,6 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       setDueDate(card.dueDate ? new Date(card.dueDate).toISOString().split("T")[0] : "");
       setDueComplete(card.dueComplete || false);
       setChecklists(card.checklists || []);
-      setServiceOrders(card.serviceOrders || []);
-      setShowServiceOrders((card.serviceOrders || []).length > 0);
-      setShowCoveringBookingDetails(false);
       setCover(card.cover || "");
       setSelectedMembers(
         (Array.isArray(card.members) ? card.members : [])
@@ -389,8 +374,6 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     checkInDate !== (card.checkInDate ? new Date(card.checkInDate).toISOString().split("T")[0] : "") ||
     checkOutDate !== (card.checkOutDate ? new Date(card.checkOutDate).toISOString().split("T")[0] : "") ||
     arrivalDate !== (card.arrivalDate ? new Date(card.arrivalDate).toISOString().split("T")[0] : "") ||
-    paymentStatus !== (card.paymentStatus || "Not required") ||
-    coveringStatus !== ((card.coveringStatus as "Requested" | "Paid by VCC" | "Invoiced to agency") || "Requested") ||
     ticketSource !== (card.source || "Agency") ||
     ticketType !== (card.type || "Booking request") ||
     ticketStatus !== (card.status || "Requested") ||
@@ -491,7 +474,6 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
         ticketType,
         ticketPriority,
         ticketGroup,
-        paymentStatus,
         ticketAgent,
         followUpEnabled,
         followUpAt,
@@ -565,10 +547,6 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     setCheckInDate(card.checkInDate ? new Date(card.checkInDate).toISOString().split("T")[0] : "");
     setCheckOutDate(card.checkOutDate ? new Date(card.checkOutDate).toISOString().split("T")[0] : "");
     setArrivalDate(card.arrivalDate ? new Date(card.arrivalDate).toISOString().split("T")[0] : "");
-    setPaymentStatus(card.paymentStatus || "Not required");
-    setCoveringStatus((card.coveringStatus as "Requested" | "Paid by VCC" | "Invoiced to agency") || "Requested");
-    setNetPaidToHotel(Number(card.netPaidToHotel || 0));
-    setSellToAgency(Number(card.sellToAgency || 0));
     setTicketSource(card.source || "Chat");
     setTicketType(card.type || "Booking request");
     setTicketStatus(card.status || "Requested");
@@ -596,16 +574,12 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       checkInDate: null,
       checkOutDate: null,
       arrivalDate: null,
-      paymentStatus: "Not required",
       source: "Agency",
       type: "Booking request",
       status: "Requested",
       priority: "Medium",
       group: "Operations",
       agent: null,
-      netPaidToHotel: 0,
-      sellToAgency: 0,
-      coveringStatus: "Requested",
     } as any);
     resetTicketFieldsFromCard();
     setIsEditingTicketFields(false);
@@ -621,134 +595,6 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       toast.error(error?.message || "Failed to archive card");
     }
   };
-
-  const normalizeServiceOrders = (orders: ServiceOrder[] = []): ServiceOrder[] =>
-    orders.map((order) => ({
-      _id: order._id,
-      service: order.service || "",
-      quantity: Number.isFinite(Number(order.quantity)) ? Number(order.quantity) : 1,
-      price: Number.isFinite(Number(order.price)) ? Number(order.price) : 0,
-      currency: (order.currency || "USD").toUpperCase(),
-      status: (order.status || "Requested") as ServiceOrder["status"],
-      paymentStatus: (order.paymentStatus || "Unpaid") as ServiceOrder["paymentStatus"],
-      notes: order.notes || "",
-    }));
-
-  const isServiceOrdersDirty = card
-    ? JSON.stringify(normalizeServiceOrders(serviceOrders)) !==
-      JSON.stringify(normalizeServiceOrders(card.serviceOrders || []))
-    : false;
-
-  const isCoveringStatusDirty = card
-    ? coveringStatus !== ((card.coveringStatus as "Requested" | "Paid by VCC" | "Invoiced to agency") || "Requested")
-    : false;
-  const isCoveringAmountsDirty = card
-    ? Number(card.netPaidToHotel || 0) !== Number(netPaidToHotel || 0) ||
-      Number(card.sellToAgency || 0) !== Number(sellToAgency || 0)
-    : false;
-
-  const coveringLocked = Boolean(card?.orderId);
-
-  const handleSaveServiceOrders = async () => {
-    if (coveringLocked) {
-      toast.error("This case has a sale; covering is tracked on the sale now.");
-      return;
-    }
-    if (!card || (!isServiceOrdersDirty && !isCoveringStatusDirty && !isCoveringAmountsDirty)) return;
-    await onUpdate({
-      serviceOrders: normalizeServiceOrders(serviceOrders),
-      coveringStatus,
-      netPaidToHotel: Number(netPaidToHotel || 0),
-      sellToAgency: Number(sellToAgency || 0),
-    });
-    toast.success("Covering data saved");
-  };
-
-  const handleAddServiceOrder = () => {
-    setServiceOrders((prev) => [
-      ...prev,
-      {
-        service: "",
-        quantity: 1,
-        price: 0,
-        currency: "USD",
-        status: "Requested",
-        paymentStatus: "Unpaid",
-        notes: "",
-      },
-    ]);
-  };
-
-  const handleRemoveServiceOrder = (index: number) => {
-    setServiceOrders((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleServiceOrderChange = <K extends keyof ServiceOrder>(
-    index: number,
-    field: K,
-    value: ServiceOrder[K]
-  ) => {
-    setServiceOrders((prev) => {
-      const next = [...prev];
-      next[index] = { ...next[index], [field]: value };
-      return next;
-    });
-  };
-
-  const handleSetCoveringStage = async (
-    next: "Requested" | "Paid by VCC" | "Invoiced to agency"
-  ) => {
-    if (!card) return;
-    if (coveringLocked) {
-      toast.error("This case has a sale; covering is tracked on the sale now.");
-      return;
-    }
-    let nextOrders = [...serviceOrders];
-    if (next === "Requested") {
-      nextOrders = nextOrders.map((order) =>
-        order.status === "Cancelled"
-          ? order
-          : { ...order, status: "Requested", paymentStatus: "Unpaid" }
-      );
-    } else if (next === "Paid by VCC") {
-      nextOrders = nextOrders.map((order) =>
-        order.status === "Cancelled"
-          ? order
-          : { ...order, status: "Completed", paymentStatus: "Paid" }
-      );
-    }
-    setCoveringStatus(next);
-    setServiceOrders(nextOrders);
-    await onUpdate({
-      coveringStatus: next,
-      serviceOrders: normalizeServiceOrders(nextOrders),
-    });
-    toast.success(`Covering stage updated: ${next}`);
-  };
-
-  const serviceTotals = serviceOrders.reduce(
-    (acc, order) => {
-      return {
-        lines: acc.lines + 1,
-      };
-    },
-    { lines: 0 }
-  );
-  const serviceTotalsByCurrency = serviceOrders.reduce<Record<string, number>>((acc, order) => {
-    const qty = Number(order.quantity || 0);
-    const price = Number(order.price || 0);
-    const line = qty * price;
-    const currency = (order.currency || "USD").toUpperCase();
-    acc[currency] = (acc[currency] || 0) + line;
-    return acc;
-  }, {});
-  const serviceTotalsLabel =
-    Object.keys(serviceTotalsByCurrency).length === 0
-      ? "0.00 USD"
-      : Object.entries(serviceTotalsByCurrency)
-          .map(([currency, amount]) => `${amount.toFixed(2)} ${currency}`)
-          .join(" | ");
-  const coveringMargin = Number(sellToAgency || 0) - Number(netPaidToHotel || 0);
 
   const handleToggleLabel = async (color: LabelColor) => {
     const existingIndex = labels.findIndex((l) => l.color === color);
@@ -1061,7 +907,6 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     ticketType: (value: unknown) => setTicketType(value as never),
     ticketPriority: (value: unknown) => setTicketPriority(value as never),
     ticketGroup: (value: unknown) => setTicketGroup(value as never),
-    paymentStatus: (value: unknown) => setPaymentStatus(value as never),
     ticketAgent: (value: unknown) => setTicketAgent(value as never),
     followUpEnabled: (value: unknown) => setFollowUpEnabled(value as never),
     followUpAt: (value: unknown) => setFollowUpAt(value as never),
@@ -1072,6 +917,16 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
     accountingReference: (value: unknown) => setAccountingReference(value as never),
     accountingNotes: (value: unknown) => setAccountingNotes(value as never),
   };
+
+  // Money on the case is the sale's. Without a sale there is nothing to show.
+  const salePaymentLabel = card?.sale
+    ? ({
+        unpaid: "Unpaid",
+        pending_verification: "Pending verification",
+        partially_paid: "Partially paid",
+        paid: "Paid",
+      } as Record<string, string>)[card.sale.paymentStatus] || card.sale.paymentStatus
+    : "No sale yet";
 
   const bookingGroups = [
     {
@@ -1093,7 +948,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
         { label: "Group", value: ticketGroup || "-" },
         { label: "Agent", value: assignedAgentName },
         { label: "Source", value: ticketSource || "-" },
-        { label: "Payment", value: paymentStatus || "-" },
+        { label: "Payment", value: salePaymentLabel },
       ],
     },
     {
@@ -1478,7 +1333,6 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
       ticketType,
       ticketPriority,
       ticketGroup,
-      paymentStatus,
       ticketAgent,
       followUpEnabled,
       followUpAt,
@@ -1493,7 +1347,6 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
               members={safeMembers.map((m) => ({ id: m.user._id, name: m.user.username }))}
               customerNameReady={customerNameReady}
               clientNeedReady={clientNeedReady}
-              paymentStatusLocked={Boolean(card?.orderId)}
               canSave={isTicketDirty}
               isSaving={isSavingTicketFields}
               onSave={handleSaveTicketFields}
@@ -1626,269 +1479,13 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
         {boardId && card && <TravelServicesPanel boardId={boardId} requestId={card._id} />}
         {boardId && card && <QuotationEditor boardId={boardId} requestId={card._id} />}
 
-        {/* Covering Services: the sale owns it once there is a sale; before that the case holds it. */}
+        {/* Covering, supplier cost and margin belong to the sale. A case with no sale has none. */}
         {card?.orderId ? (
           <OrderCoveringSummary orderId={String(card.orderId)} />
         ) : (
-        <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50/60">
-          <div className="px-3 py-2.5 flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h3 className="text-xs font-semibold text-[#334155]">Covering Services</h3>
-              <div className="text-[11px] text-[#64748B]">
-                {serviceTotals.lines} lines - Total {serviceTotalsLabel}
-              </div>
-              <div className="text-[11px] text-[#475569] mt-0.5">
-                Stage: {coveringStatus} {bookingRef ? `- Ref: ${bookingRef}` : ""}
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={handleAddServiceOrder}
-                className="h-8"
-              >
-                <Plus className="w-4 h-4 mr-1" />
-                Add
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => setShowServiceOrders((prev) => !prev)}
-                className="h-8"
-              >
-                {showServiceOrders ? "Hide" : "Show"}
-              </Button>
-            </div>
+          <div className="mb-6 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-3 py-2.5 text-[11px] text-[#64748B]">
+            Covering, supplier cost and margin live on the sale. They appear here once this case has one.
           </div>
-
-          {showServiceOrders && (
-            <div className="px-3 pb-3">
-              <div className="mb-3 rounded-lg border border-slate-200 bg-white p-3">
-                <div className="grid grid-cols-1 xl:grid-cols-3 gap-2">
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-500">Net paid to hotel</label>
-                    <Input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={netPaidToHotel}
-                      onChange={(e) => setNetPaidToHotel(Math.max(0, Number(e.target.value || 0)))}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-500">Selling to travel agency</label>
-                    <Input
-                      type="number"
-                      min={0}
-                      step="0.01"
-                      value={sellToAgency}
-                      onChange={(e) => setSellToAgency(Math.max(0, Number(e.target.value || 0)))}
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[11px] font-semibold text-slate-500">Margin</label>
-                    <div className={`h-10 rounded-md border px-3 flex items-center text-sm font-semibold ${coveringMargin >= 0 ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-red-200 bg-red-50 text-red-700"}`}>
-                      {coveringMargin.toFixed(2)}
-                    </div>
-                  </div>
-                </div>
-                <div className="mt-2 flex items-center justify-between">
-                  <div className="text-[11px] text-slate-500">Use these two values for final covering financials.</div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 px-2 text-xs"
-                    onClick={() => setShowCoveringBookingDetails((prev) => !prev)}
-                  >
-                    {showCoveringBookingDetails ? "Hide booking details" : "View booking details"}
-                  </Button>
-                </div>
-                {showCoveringBookingDetails && (
-                  <div className="mt-2 grid grid-cols-1 md:grid-cols-2 gap-2 text-[12px]">
-                    <div className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5">
-                      <span className="font-semibold text-slate-600">Booking Ref:</span> {bookingRef || "-"}
-                    </div>
-                    <div className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5">
-                      <span className="font-semibold text-slate-600">Agency:</span> {agencyName || "-"}
-                    </div>
-                    <div className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5">
-                      <span className="font-semibold text-slate-600">Hotel:</span> {hotelName || "-"}
-                    </div>
-                    <div className="rounded border border-slate-200 bg-slate-50 px-2 py-1.5">
-                      <span className="font-semibold text-slate-600">Supplier:</span> {supplierName || "-"}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <datalist id="covering-service-types">
-                {[
-                  "Laundry",
-                  "Extra meal",
-                  "City tax",
-                  "Airport transfer",
-                  "Late checkout",
-                  "Early check-in",
-                  "Mini bar",
-                  "Spa",
-                  "Other",
-                ].map((serviceType) => (
-                  <option key={serviceType} value={serviceType} />
-                ))}
-              </datalist>
-
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                {(["Requested", "Paid by VCC", "Invoiced to agency"] as const).map((stage) => (
-                  <Button
-                    key={stage}
-                    type="button"
-                    size="sm"
-                    variant={coveringStatus === stage ? "default" : "outline"}
-                    onClick={() => handleSetCoveringStage(stage)}
-                    className={coveringStatus === stage ? "bg-[#6366F1] hover:bg-[#4F46E5] text-white" : ""}
-                  >
-                    {stage}
-                  </Button>
-                ))}
-              </div>
-
-              {serviceOrders.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-slate-300 p-3 text-sm text-slate-500 bg-white">
-                  No service orders yet.
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {serviceOrders.map((order, index) => (
-                    <div key={order._id || index} className="rounded-lg border border-slate-200 p-3 bg-white">
-                      <div className="text-[11px] font-semibold text-slate-500 mb-2">Service line {index + 1}</div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div className="sm:col-span-2">
-                          <label className="text-[11px] font-semibold text-slate-500">Service type</label>
-                          <Input
-                            list="covering-service-types"
-                            value={order.service}
-                            onChange={(e) => handleServiceOrderChange(index, "service", e.target.value)}
-                            placeholder="e.g. Laundry, City tax"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[11px] font-semibold text-slate-500">Qty</label>
-                          <Input
-                            type="number"
-                            value={order.quantity}
-                            onChange={(e) =>
-                              handleServiceOrderChange(index, "quantity", Math.max(1, Number(e.target.value || 1)))
-                            }
-                            min={1}
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[11px] font-semibold text-slate-500">Unit price</label>
-                          <Input
-                            type="number"
-                            value={order.price}
-                            onChange={(e) => handleServiceOrderChange(index, "price", Math.max(0, Number(e.target.value || 0)))}
-                            min={0}
-                            step="0.01"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[11px] font-semibold text-slate-500">Currency</label>
-                          <Input
-                            value={order.currency}
-                            onChange={(e) => handleServiceOrderChange(index, "currency", e.target.value.toUpperCase())}
-                            placeholder="USD"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[11px] font-semibold text-slate-500">Line total</label>
-                          <div className="h-10 rounded-md border border-slate-200 bg-slate-50 px-3 flex items-center text-sm font-semibold text-slate-700">
-                            {(Number(order.quantity || 0) * Number(order.price || 0)).toFixed(2)}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-                        <div>
-                          <label className="text-[11px] font-semibold text-slate-500">Service status</label>
-                          <select
-                            value={order.status}
-                            onChange={(e) => handleServiceOrderChange(index, "status", e.target.value as ServiceOrder["status"])}
-                            className="w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-sm"
-                          >
-                            {["Requested", "In Progress", "Completed", "Cancelled"].map((option) => (
-                              <option key={option} value={option}>{option}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label className="text-[11px] font-semibold text-slate-500">Payment</label>
-                          <select
-                            value={order.paymentStatus}
-                            onChange={(e) => handleServiceOrderChange(index, "paymentStatus", e.target.value as ServiceOrder["paymentStatus"])}
-                            className="w-full rounded-md border border-slate-200 bg-white px-2 py-2 text-sm"
-                          >
-                            {["Unpaid", "Partially paid", "Paid"].map((option) => (
-                              <option key={option} value={option}>{option}</option>
-                            ))}
-                          </select>
-                        </div>
-                        <div className="sm:col-span-2">
-                          <label className="text-[11px] font-semibold text-slate-500">Notes</label>
-                          <Input
-                            value={order.notes || ""}
-                            onChange={(e) => handleServiceOrderChange(index, "notes", e.target.value)}
-                            placeholder="Hotel quote note, invoice note, etc."
-                          />
-                        </div>
-                        <div className="sm:col-span-2 flex justify-end">
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleRemoveServiceOrder(index)}
-                            className="text-red-600 hover:text-red-700"
-                            title="Delete service line"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setServiceOrders(card?.serviceOrders || []);
-                    setCoveringStatus((card?.coveringStatus as "Requested" | "Paid by VCC" | "Invoiced to agency") || "Requested");
-                    setNetPaidToHotel(Number(card?.netPaidToHotel || 0));
-                    setSellToAgency(Number(card?.sellToAgency || 0));
-                  }}
-                  disabled={!isServiceOrdersDirty && !isCoveringStatusDirty && !isCoveringAmountsDirty}
-                >
-                  Reset
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={handleSaveServiceOrders}
-                  disabled={!isServiceOrdersDirty && !isCoveringStatusDirty && !isCoveringAmountsDirty}
-                  className="bg-[#6366F1] hover:bg-[#4F46E5] text-white"
-                >
-                  Save services
-                </Button>
-              </div>
-            </div>
-          )}
-        </div>
         )}
 
         {/* Labels */}

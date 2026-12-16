@@ -32,15 +32,24 @@ export type Checklist = {
   items: ChecklistItem[];
 };
 
-export type ServiceOrder = {
-  _id?: string;
-  service: string;
-  quantity: number;
-  price: number;
+/**
+ * What a case may show about money: its sale's figures, never the card's own.
+ * Mirrors CardSaleSummary on the server.
+ */
+export type CardSaleSummary = {
+  orderId: string;
+  orderNumber: string;
   currency: string;
-  status: "Requested" | "In Progress" | "Completed" | "Cancelled";
-  paymentStatus: "Unpaid" | "Partially paid" | "Paid";
-  notes?: string;
+  customerTotal: number;
+  servicesCount: number;
+  paymentStatus: "unpaid" | "pending_verification" | "partially_paid" | "paid";
+  verifiedPaid: number;
+  pendingPaid: number;
+  verifiedOutstanding: number;
+  outstandingAfterPending: number;
+  coveringStatus: "Requested" | "Paid by VCC" | "Invoiced to agency";
+  netPaidToHotel: number;
+  margin: number;
 };
 
 export type Comment = {
@@ -78,6 +87,7 @@ export type Card = {
   customerEmail?: string;
   requester?: string;
   bookingRef?: string;
+  reservationRef?: string;
   agencyName?: string;
   destination?: string;
   travelerCount?: number;
@@ -90,10 +100,8 @@ export type Card = {
   checkInDate?: string;
   checkOutDate?: string;
   arrivalDate?: string;
-  paymentStatus?: string;
-  coveringStatus?: "Requested" | "Paid by VCC" | "Invoiced to agency";
-  netPaidToHotel?: number;
-  sellToAgency?: number;
+  /** The sale's money, read from the order. The card keeps none of it. */
+  sale?: CardSaleSummary | null;
   type?: string;
   status?: string;
   priority?: string;
@@ -136,7 +144,6 @@ export type Card = {
   comments: Comment[];
   attachments: Attachment[];
   checklists: Checklist[];
-  serviceOrders?: ServiceOrder[];
   cover?: string;
   archived?: boolean;
   slaType?: string;
@@ -165,10 +172,6 @@ export type CardUpdateData = {
   checkInDate?: string | null;
   checkOutDate?: string | null;
   arrivalDate?: string | null;
-  paymentStatus?: string;
-  coveringStatus?: "Requested" | "Paid by VCC" | "Invoiced to agency";
-  netPaidToHotel?: number;
-  sellToAgency?: number;
   type?: string;
   status?: string;
   priority?: string;
@@ -188,7 +191,6 @@ export type CardUpdateData = {
   dueComplete?: boolean;
   labels?: Label[];
   checklists?: Checklist[];
-  serviceOrders?: ServiceOrder[];
   cover?: string | null;
   archived?: boolean;
   members?: string[];

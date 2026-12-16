@@ -7,9 +7,10 @@ import { Order } from "../models/Order.js";
 import { isSaleFinanciallyClosed } from "../lib/accountingReadiness.js";
 import {
   cardPaymentStatusFromOrder,
+  getAttemptedRemovedCardMoneyFields,
   getChangedDerivedCardFields,
-  getChangedLockedCardMoneyFields,
 } from "../lib/cardDerivedFields.js";
+import { cardSaleSummary } from "../lib/cardSaleSummary.js";
 import { List } from "../models/List.js";
 import { Notification } from "../models/Notification.js";
 import { User } from "../models/User.js";
@@ -73,7 +74,8 @@ function readEffectiveString(
 function validateStatusRequirements(
   nextStatus: string,
   updateData: Record<string, unknown>,
-  existingCard: any
+  existingCard: any,
+  salePaymentStatus: string
 ): string | null {
   const supplierConf = readEffectiveString(
     updateData,
@@ -86,7 +88,6 @@ function validateStatusRequirements(
     existingCard.hotelConfirmationNumber
   );
   const voucher = readEffectiveString(updateData, "voucherNumber", existingCard.voucherNumber);
-  const paymentStatus = readEffectiveString(updateData, "paymentStatus", existingCard.paymentStatus);
 
   if ((nextStatus === "Confirmed" || nextStatus === "Reconfirmed") && !supplierConf) {
     return "Supplier confirmation number is required before confirming the booking";
@@ -96,8 +97,9 @@ function validateStatusRequirements(
   }
   if (nextStatus === "Completed") {
     if (!voucher) return "Voucher number is required before completing the case";
-    if (paymentStatus !== "Paid" && paymentStatus !== "Not required") {
-      return "Payment status must be Paid or Not required before completing the case";
+    // The sale decides whether the money is in. A case with no sale has no money to settle.
+    if (salePaymentStatus && salePaymentStatus !== "paid") {
+      return "The sale is not fully paid yet; collect it before completing the case";
     }
   }
   return null;
@@ -265,7 +267,7 @@ router.get("/:cardId", boardAuth(), async (req: BoardAuthRequest, res: Response)
       return res.status(404).json({ message: "Card not found" });
     }
 
-    res.json(card);
+    res.json({ ...card.toObject(), sale: await cardSaleSummary(card) });
   } catch (error) {
     console.error("Get card error:", error);
     res.status(500).json({ message: "Server error" });
@@ -311,17 +313,15 @@ router.patch("/:cardId", boardAuth("guest"), async (req: BoardAuthRequest, res: 
       ? await Order.findById(existingCard.orderId).select("status accountingStatus customerTotal amountPaid")
       : null;
 
-    // From the moment a case has a sale, the money lives on the sale. The covering fields on the
-    // card would otherwise drift away from it.
-    if (linkedOrder) {
-      const lockedMoneyFields = getChangedLockedCardMoneyFields(updateData, existingCard);
-      if (lockedMoneyFields.length) {
-        return res.status(409).json({
-          message: "This case has a sale; its money is tracked on the sale now.",
-          code: "CARD_FIELD_LOCKED",
-          fields: lockedMoneyFields,
-        });
-      }
+    // The card holds no money at all any more: the sale does. Refuse the write instead of letting
+    // mongoose drop an unknown path and report success for a change that never happened.
+    const removedMoneyFields = getAttemptedRemovedCardMoneyFields(updateData);
+    if (removedMoneyFields.length) {
+      return res.status(409).json({
+        message: "Money lives on the sale. Record payments, covering and services on the sale.",
+        code: "CARD_FIELD_REMOVED",
+        fields: removedMoneyFields,
+      });
     }
 
     // Once the sale is closed, the card stage follows the sale. Without this, "Close sale" on a
@@ -348,10 +348,8 @@ router.patch("/:cardId", boardAuth("guest"), async (req: BoardAuthRequest, res: 
           message: `Cannot transition from "${existingCard.status}" to "${nextStatus}"`,
         });
       }
-      const statusValidationData = linkedOrder
-        ? { ...updateData, paymentStatus: cardPaymentStatusFromOrder(linkedOrder) }
-        : updateData;
-      const requirementError = validateStatusRequirements(nextStatus, statusValidationData, existingCard);
+      const salePaymentStatus = linkedOrder ? cardPaymentStatusFromOrder(linkedOrder) : "";
+      const requirementError = validateStatusRequirements(nextStatus, updateData, existingCard, salePaymentStatus);
       if (requirementError) {
         return res.status(400).json({ message: requirementError });
       }

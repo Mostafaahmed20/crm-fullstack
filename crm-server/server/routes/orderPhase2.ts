@@ -13,18 +13,12 @@ import { User } from "../models/User.js";
 import { writeAuditEvent } from "../lib/audit.js";
 import { AuthRequest, authMiddleware, requireVerifiedEmail, requireWorkflowRole, requireAnyWorkflowRole } from "../middleware/auth.js";
 import { isAccountingLocked, isSaleFinanciallyClosed } from "../lib/accountingReadiness.js";
-import { cardPaymentStatusFromOrder } from "../lib/cardDerivedFields.js";
 
 import { normalizeUserRole, normalizeWorkflowRoles } from "../lib/accessControl.js";
 import { findAccessibleOrder, getAccessibleOrderFilter, orderActor } from "../lib/orderAccess.js";
 
 const router = Router();
 router.use(authMiddleware, requireVerifiedEmail);
-
-/** The case shows the sale's payment state. The card copy follows the sale, never the other way. */
-async function syncCardPaymentMirror(order: InstanceType<typeof Order>) {
-  await Card.findOneAndUpdate({ orderId: order._id }, { paymentStatus: cardPaymentStatusFromOrder(order) });
-}
 
 router.get("/:orderId/quote", async (req: AuthRequest, res: Response) => {
   const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
@@ -143,10 +137,10 @@ router.post("/:orderId/payments", requireAnyWorkflowRole(["sales", "accounting"]
   const postedTotals = calculateOrderPaymentTotals(
     paymentTotals.map((entry) => ({ amount: entry.amount, status: entry.status }))
   );
-  order.amountPaid = postedTotals.net;
+  // Refunds are reported on their own; money collected never goes below zero.
+  order.amountPaid = Math.max(0, postedTotals.net);
   order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid);
   await order.save();
-  await syncCardPaymentMirror(order);
 
   res.status(201).json(payment);
 });
@@ -198,10 +192,10 @@ router.post("/:orderId/payments/:paymentId/confirm-transfer", requireWorkflowRol
 
   const allPayments = await OrderPayment.find({ orderId: order._id });
   const totals = calculateOrderPaymentTotals(allPayments.map((entry) => ({ amount: entry.amount, status: entry.status })));
-  order.amountPaid = totals.net;
+  // Refunds are reported on their own; money collected never goes below zero.
+  order.amountPaid = Math.max(0, totals.net);
   order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid);
   await order.save();
-  await syncCardPaymentMirror(order);
   await writeAuditEvent({
     req,
     action: "client_payment.whatsapp_confirmed",
@@ -223,6 +217,74 @@ router.post("/:orderId/payments/:paymentId/confirm-transfer", requireWorkflowRol
       notes: payment.accountantConfirmation.notes,
     },
   });
+  res.json({ payment, order });
+});
+
+/**
+ * Rejects a transfer nobody could verify, or refunds money that was already posted.
+ *
+ * Without this, a transfer recorded by mistake sat in "pending" for ever and shrank nothing, and a
+ * refund could not be recorded at all, so the settlement kept reporting money that had gone back to
+ * the client. Both are accounting decisions: sales records the transfer, accounting decides it.
+ */
+router.patch("/:orderId/payments/:paymentId/status", requireWorkflowRole("accounting"), async (req: AuthRequest, res: Response) => {
+  const order = await findAccessibleOrder(req.params.orderId, orderActor(req));
+  if (!order) return res.status(404).json({ message: "Order not found" });
+  if (isSaleFinanciallyClosed(order)) return res.status(409).json({ message: "This sale is closed; reopen it with an amendment before changing a payment" });
+
+  const nextStatus = String(req.body?.status || "").trim().toLowerCase();
+  if (!["failed", "cancelled", "refunded"].includes(nextStatus)) {
+    return res.status(400).json({ message: "Status must be failed, cancelled or refunded" });
+  }
+  const reason = String(req.body?.reason || "").trim();
+  if (!reason) return res.status(400).json({ message: "Say why: the reason is kept with the payment", code: "REASON_REQUIRED" });
+
+  const payment = await OrderPayment.findOne({ _id: req.params.paymentId, orderId: order._id });
+  if (!payment) return res.status(404).json({ message: "Payment not found" });
+
+  const current = String(payment.status || "pending");
+  const allowed: Record<string, string[]> = { pending: ["failed", "cancelled"], posted: ["refunded"] };
+  if (!(allowed[current] || []).includes(nextStatus)) {
+    return res.status(409).json({
+      message: current === "posted"
+        ? "A posted payment can only be refunded"
+        : `A ${current} payment cannot be moved to ${nextStatus}`,
+      code: "PAYMENT_STATUS_TRANSITION",
+    });
+  }
+
+  const before = { status: current, amount: Number(payment.amount || 0) };
+  payment.status = nextStatus as any;
+  if (nextStatus === "refunded") payment.refundedAt = new Date();
+  const note = reason ? `${payment.notes ? `${payment.notes}\n` : ""}${nextStatus}: ${reason}` : payment.notes;
+  payment.notes = note;
+  await payment.save();
+
+  const allPayments = await OrderPayment.find({ orderId: order._id });
+  const totals = calculateOrderPaymentTotals(allPayments.map((entry) => ({ amount: entry.amount, status: entry.status })));
+  // Refunds are reported on their own; money collected never goes below zero.
+  order.amountPaid = Math.max(0, totals.net);
+  order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid);
+  await order.save();
+
+  await writeAuditEvent({
+    req,
+    action: nextStatus === "refunded" ? "client_payment.refunded" : "client_payment.rejected",
+    message: nextStatus === "refunded"
+      ? `${String(req.user?.username || req.user?.email || "Accounting")} refunded ${before.amount} ${payment.currency} on order ${order.orderNumber}: ${reason}`
+      : `${String(req.user?.username || req.user?.email || "Accounting")} rejected a ${before.amount} ${payment.currency} transfer on order ${order.orderNumber}: ${reason}`,
+    category: "finance",
+    target: { id: payment._id, type: "order_payment", label: payment.paymentReference || order.orderNumber },
+    meta: {
+      orderId: String(order._id),
+      before,
+      after: { status: payment.status },
+      reason,
+      amountPaid: order.amountPaid,
+      recordedBy: String(req.userId),
+    },
+  });
+
   res.json({ payment, order });
 });
 

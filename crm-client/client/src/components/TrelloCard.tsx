@@ -59,14 +59,11 @@ export function TrelloCard({
   const hotelConf = card.hotelConfirmationNumber?.trim();
   const arrivalDate = card.arrivalDate || card.checkInDate;
   const hasBookingMeta = Boolean(bookingRef || hotelName || supplierConf || hotelConf || arrivalDate);
-  const serviceOrders = card.serviceOrders || [];
-  const serviceTotal = serviceOrders.reduce((sum, order) => {
-    const qty = Number(order.quantity || 0);
-    const price = Number(order.price || 0);
-    return sum + qty * price;
-  }, 0);
-  const serviceCurrency = serviceOrders[0]?.currency || "USD";
-  const coveringStatus = card.coveringStatus || "Requested";
+  // Money on the card is its sale's: the card itself carries none.
+  const sale = card.sale || null;
+  const serviceTotal = sale ? Number(sale.customerTotal || 0) : 0;
+  const serviceCurrency = sale?.currency || "USD";
+  const coveringStatus = sale?.coveringStatus || "Requested";
   const coveringStatusShort =
     coveringStatus === "Paid by VCC"
       ? "Paid"
@@ -177,13 +174,13 @@ export function TrelloCard({
               </span>
             </div>
           )}
-          {showBookingDetails && (
+          {showBookingDetails && sale && (
             <div className="ticket-covering-meta">
               <span className={`ticket-covering-chip ${coveringStatusClass}`}>
                 Covering: {coveringStatusShort}
               </span>
               <span className="ticket-covering-chip">
-                Services: {serviceTotal.toFixed(2)} {serviceCurrency}
+                Sale: {serviceTotal.toFixed(2)} {serviceCurrency}
               </span>
             </div>
           )}

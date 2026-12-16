@@ -6,6 +6,7 @@ import { boardAuth, BoardAuthRequest } from "../middleware/boardAuth.js";
 import { getSocketInstance } from "../socket.js";
 import { recordActivity } from "../lib/activity.js";
 import { getAttachmentDownloadUrl } from "../lib/cloudinary.js";
+import { cardSaleSummaries } from "../lib/cardSaleSummary.js";
 
 const router = Router({ mergeParams: true });
 
@@ -30,13 +31,16 @@ router.get("/", boardAuth(), async (req: BoardAuthRequest, res: Response) => {
           .populate("comments.author", "username email")
           .sort({ position: 1 });
 
+        // Money on a case is its sale's, never the card's own copy.
+        const saleSummaries = await cardSaleSummaries(cards as any[]);
         const cardsWithDownloadablePdfs = cards.map((card) => {
-          const serialized = card.toJSON();
+          const serialized: any = card.toJSON();
           serialized.attachments = (serialized.attachments || []).map((attachment: any) =>
             attachment.type === "application/pdf" || /\.pdf$/i.test(attachment.name || "")
               ? { ...attachment, url: getAttachmentDownloadUrl(attachment) }
               : attachment
           );
+          serialized.sale = saleSummaries.get(String(card._id)) || null;
           return serialized;
         });
 

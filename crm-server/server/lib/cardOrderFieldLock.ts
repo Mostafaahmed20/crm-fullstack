@@ -1,9 +1,4 @@
 export const POST_CONVERSION_LOCKED_CARD_FIELDS = [
-  "paymentStatus",
-  "netPaidToHotel",
-  "sellToAgency",
-  "coveringStatus",
-  "serviceOrders",
   "bookingRef",
   "hotelName",
   "supplierName",

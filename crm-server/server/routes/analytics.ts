@@ -90,6 +90,9 @@ router.get("/summary", async (req: AnalyticsRequest, res: Response) => {
 
     const [facet] = await Card.aggregate<any>([
       { $match: { list: { $in: listIds }, kind: { $ne: "daily_task" } } },
+      // Money comes from the sale; the card no longer keeps its own copy.
+      { $lookup: { from: "orders", localField: "orderId", foreignField: "_id", as: "sale" } },
+      { $unwind: { path: "$sale", preserveNullAndEmptyArrays: true } },
       {
         $facet: {
           totals: [
@@ -187,10 +190,10 @@ router.get("/summary", async (req: AnalyticsRequest, res: Response) => {
                   },
                 },
                 totalSellAmount: {
-                  $sum: { $ifNull: ["$sellToAgency", 0] },
+                  $sum: { $ifNull: ["$sale.customerTotal", 0] },
                 },
                 totalCostAmount: {
-                  $sum: { $ifNull: ["$netPaidToHotel", 0] },
+                  $sum: { $ifNull: ["$sale.netPaidToHotel", 0] },
                 },
               },
             },
@@ -464,6 +467,9 @@ router.get("/performance", async (req: AnalyticsRequest, res: Response) => {
           agent: { $ne: null },
         },
       },
+      // The sale holds the money; the card holds none.
+      { $lookup: { from: "orders", localField: "orderId", foreignField: "_id", as: "sale" } },
+      { $unwind: { path: "$sale", preserveNullAndEmptyArrays: true } },
       {
         $group: {
           _id: "$agent",
@@ -501,8 +507,8 @@ router.get("/performance", async (req: AnalyticsRequest, res: Response) => {
           slaBreached: {
             $sum: { $cond: [{ $eq: ["$slaStatus", "Breached"] }, 1, 0] },
           },
-          totalSellAmount: { $sum: { $ifNull: ["$sellToAgency", 0] } },
-          totalCostAmount: { $sum: { $ifNull: ["$netPaidToHotel", 0] } },
+          totalSellAmount: { $sum: { $ifNull: ["$sale.customerTotal", 0] } },
+          totalCostAmount: { $sum: { $ifNull: ["$sale.netPaidToHotel", 0] } },
           avgCycleTimeHours: {
             $avg: {
               $cond: [

@@ -13,14 +13,16 @@ export const ACCOUNTING_DERIVED_CARD_FIELDS = [
 ] as const;
 
 /**
- * Money fields the card still carries for the covering workflow. They stop being editable the
- * moment the card has a sale, because from then on the sale holds the money.
+ * Money fields the card no longer owns. They were copies of the sale's facts and they drifted, so
+ * the card PATCH refuses them outright instead of letting mongoose drop them silently: a write that
+ * looks accepted and changes nothing is worse than a clear refusal.
  */
-export const POST_SALE_LOCKED_CARD_MONEY_FIELDS = [
+export const REMOVED_CARD_MONEY_FIELDS = [
   "paymentStatus",
   "coveringStatus",
   "sellToAgency",
   "netPaidToHotel",
+  "serviceOrders",
 ] as const;
 
 function comparable(value: unknown): string {
@@ -53,8 +55,13 @@ export function getChangedDerivedCardFields(updates: Record<string, unknown>, cu
   return getChangedFields(updates, current, ACCOUNTING_DERIVED_CARD_FIELDS);
 }
 
-export function getChangedLockedCardMoneyFields(updates: Record<string, unknown>, current: Record<string, any>): string[] {
-  return getChangedFields(updates, current, POST_SALE_LOCKED_CARD_MONEY_FIELDS);
+/** Which removed money fields a write tried to set. Any of them is a refusal. */
+export function getAttemptedRemovedCardMoneyFields(updates: Record<string, unknown>): string[] {
+  // `undefined` is not a write: it is what a caller that spread an optional value sends, and
+  // refusing it would turn a harmless payload into an error.
+  return REMOVED_CARD_MONEY_FIELDS.filter(
+    (field) => Object.prototype.hasOwnProperty.call(updates, field) && updates[field] !== undefined
+  );
 }
 
 /** What the case form should show for a card that has a sale: the sale decides paid or not. */

@@ -1,6 +1,5 @@
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { TRAVEL_PAYMENT_STATUSES } from "@/shared/api";
 
 export const SALES_STAGES = ["New", "Contacted", "Qualified", "Quoted", "Follow-up", "Won", "Lost"] as const;
 
@@ -27,7 +26,6 @@ export type CaseDetailsDraft = {
   ticketType: string;
   ticketPriority: string;
   ticketGroup: string;
-  paymentStatus: string;
   ticketAgent: string;
   followUpEnabled: boolean;
   followUpAt: string;
@@ -46,8 +44,6 @@ type CaseDetailsFormProps = {
   customerNameReady: boolean;
   clientNeedReady: boolean;
   canSave: boolean;
-  /** The case has a sale, so its payment state comes from the sale. */
-  paymentStatusLocked?: boolean;
   isSaving: boolean;
   onSave: () => void;
   onCancel: () => void;
@@ -64,7 +60,6 @@ export function CaseDetailsForm({
   customerNameReady,
   clientNeedReady,
   canSave,
-  paymentStatusLocked = false,
   isSaving,
   onSave,
   onCancel,
@@ -201,15 +196,6 @@ export function CaseDetailsForm({
                     <div>
                       <label className="text-xs font-semibold text-[#64748B]">Group</label>
                       <Input dir="auto" value={values.ticketGroup} onChange={(e) => setField("ticketGroup", e.target.value)} className="mt-1" />
-                    </div>
-                    <div>
-                      <label className="text-xs font-semibold text-[#64748B]">Payment status</label>
-                      <select value={values.paymentStatus} disabled={paymentStatusLocked} onChange={(e) => setField("paymentStatus", e.target.value)} className="mt-1 h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43] disabled:bg-[#F1F5F9] disabled:text-[#64748B]">
-                        {TRAVEL_PAYMENT_STATUSES.map((option) => (
-                          <option key={option} value={option}>{option}</option>
-                        ))}
-                      </select>
-                      {paymentStatusLocked && <div className="mt-1 text-xs text-[#64748B]">Comes from the sale's payments.</div>}
                     </div>
                     <div className="md:col-span-2">
                       <label className="text-xs font-semibold text-[#64748B]">Agent</label>

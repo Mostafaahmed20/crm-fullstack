@@ -9,7 +9,6 @@ import { OrderAmendment } from "../models/OrderAmendment.js";
 import { Card } from "../models/Card.js";
 import { deriveSalesStageFromOrder, getAccountingReadiness, isAccountingLocked, reopenOrderStatusForAmendment } from "../lib/accountingReadiness.js";
 import { writeAuditEvent } from "../lib/audit.js";
-import { cardPaymentStatusFromOrder } from "../lib/cardDerivedFields.js";
 import { getSocketInstance } from "../socket.js";
 import { AuthRequest, authMiddleware, requireVerifiedEmail, requireWorkflowRole } from "../middleware/auth.js";
 
@@ -163,7 +162,7 @@ router.post("/:orderId/accounting/handoff", requireWorkflowRole("sales"), async 
     capturedAt: new Date(),
   };
   await order.save();
-  await syncLinkedCardAccounting(order, { accountingStatus: "Sent to accounting", paymentStatus: cardPaymentStatusFromOrder(order), ...stageForCard(order) }, req.userId);
+  await syncLinkedCardAccounting(order, { accountingStatus: "Sent to accounting", ...stageForCard(order) }, req.userId);
   await writeAuditEvent({
     req,
     action: "accounting.handoff",
@@ -242,7 +241,7 @@ router.post("/:orderId/accounting/close", requireWorkflowRole("accounting"), asy
     };
     await completedAmendment.save();
   }
-  await syncLinkedCardAccounting(order, { status: "Closed", accountingStatus: "Closed", salesStage: "Won", paymentStatus: cardPaymentStatusFromOrder(order) }, req.userId);
+  await syncLinkedCardAccounting(order, { status: "Closed", accountingStatus: "Closed", salesStage: "Won" }, req.userId);
   await writeAuditEvent({ req, action: "sale.closed", message: `Closed sale ${order.orderNumber}`, category: "finance", target: { id: order._id, type: "order", label: order.orderNumber }, meta: { ...(order.accountingSnapshot || {}), accountingReference: order.accountingReference } });
   res.json({ order });
 });

@@ -151,6 +151,12 @@ type Payment = {
   attachments?: Array<{ _id?: string; name: string; url: string; type?: string; size?: number; uploadedAt?: string }>;
 };
 
+const PAYMENT_TYPE_LABELS: Record<string, string> = { deposit: "Deposit", balance: "Balance", full: "Full payment", other: "Other" };
+
+function paymentTypeLabel(value: string): string {
+  return PAYMENT_TYPE_LABELS[String(value).toLowerCase()] || value;
+}
+
 function paymentDateLabel(payment: Payment): string {
   const value = payment.paidAt || payment.createdAt;
   if (!value) return "";
@@ -194,6 +200,7 @@ export default function OrdersWorkspace() {
   const [paymentFile, setPaymentFile] = useState<File | null>(null);
   const [paymentRequestKey, setPaymentRequestKey] = useState("");
   const [paymentConfirmations, setPaymentConfirmations] = useState<Record<string, { accountantId: string; note: string }>>({});
+  const [paymentChangeReasons, setPaymentChangeReasons] = useState<Record<string, string>>({});
   const [paymentMethod, setPaymentMethod] = useState("bank_transfer");
   const [paymentType, setPaymentType] = useState<"deposit" | "balance" | "full" | "other">("deposit");
   const [paymentDate, setPaymentDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -492,6 +499,36 @@ export default function OrdersWorkspace() {
       toast.success("Accountant confirmation saved; the supplier booking step is now unlocked when fully paid");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not record transfer confirmation");
+    } finally {
+      setActionSaving(false);
+    }
+  };
+
+  /** Accounting rejects a transfer nobody could verify, or refunds one that was already posted. */
+  const changePaymentStatus = async (paymentId: string, status: "failed" | "cancelled" | "refunded") => {
+    if (!selectedOrder) return;
+    const reason = (paymentChangeReasons[paymentId] || "").trim();
+    if (!reason) {
+      toast.error("Say why before changing the payment");
+      return;
+    }
+    try {
+      setActionSaving(true);
+      const response = await fetch(`${API_URL}/api/orders/${selectedOrder._id}/payments/${paymentId}/status`, {
+        method: "PATCH",
+        headers: orderHeaders(),
+        body: JSON.stringify({ status, reason }),
+      });
+      if (!response.ok) throw await getApiError(response, "Could not change the payment");
+      await Promise.all([loadPayments(selectedOrder._id), loadOrders(), loadAccountingReadiness(selectedOrder._id)]);
+      setPaymentChangeReasons((current) => {
+        const next = { ...current };
+        delete next[paymentId];
+        return next;
+      });
+      toast.success(status === "refunded" ? "Refund recorded" : "Transfer rejected");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not change the payment");
     } finally {
       setActionSaving(false);
     }
@@ -1493,12 +1530,23 @@ export default function OrdersWorkspace() {
                       const statusLabel = payment.status === "posted" ? "verified" : payment.status === "pending" ? "pending verification" : payment.status;
                       return <div key={payment._id} className="rounded-lg border border-slate-100 p-2 text-xs">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-slate-500">{payment.paymentType ? `${payment.paymentType} · ` : ""}{payment.paymentMethod || "Payment"}{payment.status ? ` · ${statusLabel}` : ""}{payment.paymentReference ? ` · ${payment.paymentReference}` : ""}{paymentDateLabel(payment)}</span>
+                          <span className="text-slate-500">{payment.paymentType ? `${paymentTypeLabel(payment.paymentType)} · ` : ""}{payment.paymentMethod || "Payment"}{payment.status ? ` · ${statusLabel}` : ""}{payment.paymentReference ? ` · ${payment.paymentReference}` : ""}{paymentDateLabel(payment)}</span>
                           <span className={payment.status === "refunded" ? "font-medium text-red-600" : "font-medium text-emerald-700"}>{payment.status === "refunded" ? "-" : ""}{Number(payment.amount || 0).toFixed(2)} {payment.currency}</span>
                         </div>
                         {payment.accountantConfirmation?.confirmedAt && <div className="mt-1 text-emerald-700">Verified by {payment.accountantConfirmation.confirmedBy || "accounting"} · {new Date(payment.accountantConfirmation.confirmedAt).toLocaleString()}</div>}
                         {payment.attachments?.map((attachment, index) => <a key={attachment._id || `${payment._id}-${index}`} href={orderAttachmentUrl(attachment.url)} target="_blank" rel="noreferrer" className="mt-1 block text-blue-700 underline">Transfer proof: {attachment.name}</a>)}
                         {(canWorkflow("sales") || canWorkflow("accounting")) && <label className="mt-2 inline-flex cursor-pointer items-center rounded-md border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50">{payment.attachments?.length ? "Attach another proof" : "Attach transfer proof"}<input type="file" accept="image/*,.pdf" className="sr-only" disabled={actionSaving} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadPaymentProof(payment._id, file); event.target.value = ""; }} /></label>}
+                        {canWorkflow("accounting") && (payment.status === "pending" || payment.status === "posted") && <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                          <Input
+                            value={paymentChangeReasons[payment._id] || ""}
+                            onChange={(event) => setPaymentChangeReasons((current) => ({ ...current, [payment._id]: event.target.value }))}
+                            placeholder={payment.status === "posted" ? "Why is it being refunded?" : "Why is the transfer rejected?"}
+                            aria-label="Reason for changing this payment"
+                            className="h-9"
+                          />
+                          {payment.status === "pending" && <Button type="button" size="sm" variant="outline" className="h-9 text-red-600" disabled={actionSaving} onClick={() => void changePaymentStatus(payment._id, "failed")}>Reject transfer</Button>}
+                          {payment.status === "posted" && <Button type="button" size="sm" variant="outline" className="h-9 text-red-600" disabled={actionSaving} onClick={() => void changePaymentStatus(payment._id, "refunded")}>Record refund</Button>}
+                        </div>}
                         {payment.status === "pending" && (canWorkflow("sales") || canWorkflow("accounting")) && <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
                           <select
                             value={confirmation.accountantId}

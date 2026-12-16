@@ -3,18 +3,14 @@ import test from "node:test";
 
 import {
   cardPaymentStatusFromOrder,
+  getAttemptedRemovedCardMoneyFields,
   getChangedDerivedCardFields,
-  getChangedLockedCardMoneyFields,
 } from "../lib/cardDerivedFields.js";
 
 const card = {
   accountingStatus: "Not ready",
   accountingReference: "",
   accountingNotes: "",
-  paymentStatus: "Pending",
-  coveringStatus: "Requested",
-  sellToAgency: 0,
-  netPaidToHotel: 0,
 };
 
 test("repeating the accounting status the card already carries is allowed", () => {
@@ -31,15 +27,17 @@ test("the card cannot write the accounting reference or notes", () => {
   assert.deepEqual(getChangedDerivedCardFields({ accountingNotes: "paid by transfer" }, card), ["accountingNotes"]);
 });
 
-test("the card money fields freeze once the case has a sale", () => {
-  assert.deepEqual(getChangedLockedCardMoneyFields({ paymentStatus: "Paid" }, card), ["paymentStatus"]);
-  assert.deepEqual(getChangedLockedCardMoneyFields({ coveringStatus: "Paid by VCC" }, card), ["coveringStatus"]);
-  assert.deepEqual(getChangedLockedCardMoneyFields({ sellToAgency: 4800 }, card), ["sellToAgency"]);
-  assert.deepEqual(getChangedLockedCardMoneyFields({ netPaidToHotel: 4000 }, card), ["netPaidToHotel"]);
+test("the card refuses every money field, whether or not the case has a sale", () => {
+  assert.deepEqual(getAttemptedRemovedCardMoneyFields({ paymentStatus: "Paid" }), ["paymentStatus"]);
+  assert.deepEqual(getAttemptedRemovedCardMoneyFields({ coveringStatus: "Paid by VCC" }), ["coveringStatus"]);
+  assert.deepEqual(getAttemptedRemovedCardMoneyFields({ sellToAgency: 4800 }), ["sellToAgency"]);
+  assert.deepEqual(getAttemptedRemovedCardMoneyFields({ netPaidToHotel: 4000 }), ["netPaidToHotel"]);
+  assert.deepEqual(getAttemptedRemovedCardMoneyFields({ serviceOrders: [] }), ["serviceOrders"]);
 });
 
-test("an unchanged number is not a change", () => {
-  assert.deepEqual(getChangedLockedCardMoneyFields({ sellToAgency: "0", netPaidToHotel: 0 }, card), []);
+test("a card update that touches no money is untouched by the refusal", () => {
+  assert.deepEqual(getAttemptedRemovedCardMoneyFields({ title: "Case", status: "Confirmed" }), []);
+  assert.deepEqual(getAttemptedRemovedCardMoneyFields({ netPaidToHotel: undefined }), []);
 });
 
 test("the card's payment status mirrors the sale", () => {
