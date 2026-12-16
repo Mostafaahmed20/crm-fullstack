@@ -29,6 +29,25 @@ const hashToken = (token: string) =>
   crypto.createHash("sha256").update(token).digest("hex");
 
 const createRawToken = () => crypto.randomBytes(32).toString("hex");
+
+/**
+ * A temporary password an admin can read out loud once.
+ *
+ * 16 characters from an unambiguous alphabet (no O/0, l/1/I), guaranteed to carry upper, lower,
+ * digit and symbol so it passes whatever the person's next password rule is.
+ */
+function createTemporaryPassword(): string {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const symbols = "!@#$%&*?";
+  const pick = (set: string) => set[crypto.randomInt(set.length)];
+  const chars = [pick("ABCDEFGHJKLMNPQRSTUVWXYZ"), pick("abcdefghijkmnopqrstuvwxyz"), pick("23456789"), pick(symbols)];
+  while (chars.length < 16) chars.push(pick(alphabet));
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    const j = crypto.randomInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
 const isProd = env.IS_PROD;
 const appBaseUrl = env.APP_BASE_URL;
 const GOOGLE_ACCOUNT_RECOVERY_URL = "https://accounts.google.com/signin/recovery";
@@ -77,6 +96,7 @@ function toAdminUserSummary(user: any) {
     canViewAllAnalytics: Boolean(user.canViewAllAnalytics),
     emailVerified: Boolean(user.emailVerified),
     isActive: user.isActive !== false,
+    mustChangePassword: user.mustChangePassword === true,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -179,6 +199,7 @@ router.post("/login", loginRateLimit, async (req: Request, res: Response) => {
         role: normalizeUserRole(user.role),
         workflowRoles: normalizeWorkflowRoles((user as any).workflowRoles, user.role),
         canViewAllAnalytics: Boolean((user as any).canViewAllAnalytics),
+        mustChangePassword: (user as any).mustChangePassword === true,
       },
     });
   } catch (error) {
@@ -412,6 +433,106 @@ router.post("/reset-password", resetPasswordRateLimit, async (req: Request, res:
 });
 
 // PATCH /api/users/admin/:userId/analytics-access
+/**
+ * Hand an account a temporary password.
+ *
+ * Nobody can receive a reset mail, so an admin sets one and passes it on. Only the hash is stored;
+ * the plain value exists in this response and nowhere else, which is why the page shows it once.
+ */
+router.post(
+  "/admin/:userId/reset-password",
+  authMiddleware,
+  requireVerifiedEmail,
+  requireGlobalAdmin,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const user = await User.findById(req.params.userId).select(
+        "_id username email role workflowRoles canViewAllAnalytics emailVerified isActive mustChangePassword createdAt updatedAt"
+      );
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      if ((user as any).authProvider === "google") {
+        return res.status(400).json({
+          message: "This account signs in with Google. Reset it from Google account recovery, not here.",
+          code: "GOOGLE_ACCOUNT",
+        });
+      }
+
+      const temporaryPassword = createTemporaryPassword();
+      user.password = temporaryPassword;
+      (user as any).mustChangePassword = true;
+      user.emailVerified = true;
+      user.resetPasswordToken = undefined;
+      user.resetPasswordExpires = undefined;
+      await user.save();
+
+      await writeAuditEvent({
+        req,
+        action: "user.password_reset_by_admin",
+        message: `${String(req.user?.username || "An admin")} set a temporary password for ${user.email}`,
+        category: "access",
+        target: { id: user._id, type: "user", label: user.email },
+        meta: { mustChangePassword: true },
+      });
+
+      res.json({
+        message: "Temporary password set. It is shown once.",
+        temporaryPassword,
+        user: toAdminUserSummary(user),
+      });
+    } catch (error) {
+      console.error("Admin password reset error:", error);
+      res.status(500).json({ message: "Server error" });
+    }
+  }
+);
+
+/** Change your own password: the way out of a temporary one. */
+router.patch(
+  "/me/password",
+  authMiddleware,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const currentPassword = String(req.body?.currentPassword || "");
+      const newPassword = String(req.body?.newPassword || "");
+      if (!currentPassword || !newPassword) {
+        return res.status(400).json({ message: "Current and new password are required" });
+      }
+      if (newPassword.length < 8) {
+        return res.status(400).json({ message: "The new password must be at least 8 characters" });
+      }
+      if (newPassword === currentPassword) {
+        return res.status(400).json({ message: "The new password must be different" });
+      }
+
+      const user = await User.findById(req.userId);
+      if (!user) return res.status(404).json({ message: "User not found" });
+      const matches = await user.comparePassword(currentPassword);
+      if (!matches) {
+        return res.status(400).json({ message: "The current password is not right", code: "WRONG_PASSWORD" });
+      }
+
+      user.password = newPassword;
+      (user as any).mustChangePassword = false;
+      await user.save();
+
+      await writeAuditEvent({
+        req,
+        action: "user.password_changed",
+        message: `${user.email} changed their own password`,
+        category: "access",
+        target: { id: user._id, type: "user", label: user.email },
+      });
+
+      res.json({ message: "Password updated" });
+    } catch (error) {
+      console.error("Change password error:", error);
+      res.status(500).json({ message: "Server error" });
+    }
+  }
+);
+
 router.patch(
   "/admin/:userId/active",
   authMiddleware,
@@ -425,7 +546,7 @@ router.patch(
       }
 
       const user = await User.findById(req.params.userId).select(
-        "_id username email role workflowRoles canViewAllAnalytics emailVerified isActive createdAt updatedAt"
+        "_id username email role workflowRoles canViewAllAnalytics emailVerified isActive mustChangePassword createdAt updatedAt"
       );
       if (!user) {
         return res.status(404).json({ message: "User not found" });
@@ -469,7 +590,7 @@ router.patch(
       }
 
       const user = await User.findById(req.params.userId).select(
-        "_id username email role workflowRoles canViewAllAnalytics emailVerified isActive createdAt updatedAt"
+        "_id username email role workflowRoles canViewAllAnalytics emailVerified isActive mustChangePassword createdAt updatedAt"
       );
       if (!user) {
         return res.status(404).json({ message: "User not found" });
@@ -522,7 +643,7 @@ router.get(
   async (_req: AuthRequest, res: Response) => {
     try {
       const users = await User.find({})
-        .select("_id username email role workflowRoles canViewAllAnalytics emailVerified isActive createdAt updatedAt")
+        .select("_id username email role workflowRoles canViewAllAnalytics emailVerified isActive mustChangePassword createdAt updatedAt")
         .sort({ createdAt: -1 });
 
       res.json({
@@ -551,7 +672,7 @@ router.patch(
       }
 
       const user = await User.findById(req.params.userId).select(
-        "_id username email role workflowRoles canViewAllAnalytics emailVerified isActive createdAt updatedAt"
+        "_id username email role workflowRoles canViewAllAnalytics emailVerified isActive mustChangePassword createdAt updatedAt"
       );
       if (!user) {
         return res.status(404).json({ message: "User not found" });
@@ -600,7 +721,7 @@ router.patch(
       return res.status(400).json({ message: "workflowRoles must be a list of sales, operations, and/or accounting" });
     }
     const workflowRoles = [...new Set(input)] as Array<(typeof WORKFLOW_ROLES)[number]>;
-    const user = await User.findById(req.params.userId).select("_id username email role workflowRoles canViewAllAnalytics emailVerified isActive createdAt updatedAt");
+    const user = await User.findById(req.params.userId).select("_id username email role workflowRoles canViewAllAnalytics emailVerified isActive mustChangePassword createdAt updatedAt");
     if (!user) return res.status(404).json({ message: "User not found" });
     user.workflowRoles = workflowRoles;
     await user.save();

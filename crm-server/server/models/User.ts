@@ -13,6 +13,8 @@ export interface IUser extends Document {
   emailVerified: boolean;
   /** An admin can stop an account from signing in without deleting anything it owns. */
   isActive: boolean;
+  /** Set when an admin hands out a temporary password: the person should replace it. */
+  mustChangePassword?: boolean;
   emailVerificationToken?: string;
   emailVerificationExpires?: Date;
   resetPasswordToken?: string;
@@ -43,6 +45,7 @@ const userSchema = new mongoose.Schema<IUser>(
     googleId: { type: String, unique: true, sparse: true },
     emailVerified: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
+    mustChangePassword: { type: Boolean, default: false },
     emailVerificationToken: { type: String },
     emailVerificationExpires: { type: Date },
     resetPasswordToken: { type: String },

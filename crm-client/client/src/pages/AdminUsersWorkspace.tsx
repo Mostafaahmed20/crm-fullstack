@@ -11,7 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { adminUserApi, AdminUserRecord, GlobalUserRole } from "@/lib/api";
 import { canManageGlobalUsers } from "@/lib/authz";
 
-type PendingAction = "role" | "workflow" | "analytics" | "active";
+type PendingAction = "role" | "workflow" | "analytics" | "active" | "password";
 const WORKFLOW_ROLES = ["sales", "operations", "accounting"] as const;
 
 export default function AdminUsersWorkspace() {
@@ -68,6 +68,8 @@ export default function AdminUsersWorkspace() {
     );
   }, [rows, search]);
 
+  const [temporaryPassword, setTemporaryPassword] = useState<{ username: string; email: string; password: string } | null>(null);
+
   const setPendingAction = (userId: string, action?: PendingAction) =>
     setPending((prev) => ({ ...prev, [userId]: action }));
 
@@ -105,6 +107,20 @@ export default function AdminUsersWorkspace() {
       toast.success(`Analytics access ${nextValue ? "enabled" : "disabled"} for ${target.username}`);
     } catch (error: any) {
       toast.error(error?.message || "Failed to update analytics access");
+    } finally {
+      setPendingAction(target._id);
+    }
+  };
+
+  const handleResetPassword = async (target: AdminUserRecord) => {
+    setPendingAction(target._id, "password");
+    try {
+      const result = await adminUserApi.resetPassword(target._id);
+      updateRow(result.user);
+      setTemporaryPassword({ username: target.username, email: target.email, password: result.temporaryPassword });
+      toast.success(`Temporary password set for ${target.username}`);
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to reset the password");
     } finally {
       setPendingAction(target._id);
     }
@@ -276,6 +292,19 @@ export default function AdminUsersWorkspace() {
                               {rowPending === "active" && (
                                 <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">Saving...</div>
                               )}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="mt-2 h-7 px-2 text-xs"
+                                onClick={() => void handleResetPassword(row)}
+                                disabled={!!rowPending}
+                              >
+                                Reset password
+                              </Button>
+                              {row.mustChangePassword && (
+                                <div className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">Temporary password</div>
+                              )}
                             </td>
                             <td className="px-3 py-3 text-xs text-slate-500 dark:text-slate-400">
                               {row.updatedAt ? new Date(row.updatedAt).toLocaleString() : "--"}
@@ -298,6 +327,41 @@ export default function AdminUsersWorkspace() {
           </Card>
         </div>
       </div>
+
+      {/* The plain password exists only in this response: it is shown once, here, and never again. */}
+      {temporaryPassword && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900">
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">Temporary password</h2>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+              For {temporaryPassword.username} ({temporaryPassword.email}). Send it to them now, and ask them to change it
+              from Settings once they are in.
+            </p>
+            <div className="mt-3 flex items-center gap-2">
+              <code className="flex-1 select-all rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                {temporaryPassword.password}
+              </code>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(temporaryPassword.password);
+                  toast.success("Copied");
+                }}
+              >
+                Copy
+              </Button>
+            </div>
+            <p className="mt-3 text-xs text-amber-700 dark:text-amber-400">
+              This is the only time it is shown. It is stored hashed, so it cannot be read again.
+            </p>
+            <div className="mt-4 flex justify-end">
+              <Button type="button" onClick={() => setTemporaryPassword(null)}>Done</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

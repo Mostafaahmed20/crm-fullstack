@@ -6,6 +6,8 @@ import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { getAppSettings, saveAppSettings } from "@/lib/appSettings";
+import { API_URL, getAuthHeaders, handleResponse } from "@/shared/api/http";
+import { Input } from "@/components/ui/input";
 import { Moon, Settings, Sun } from "lucide-react";
 import { toast } from "sonner";
 
@@ -14,6 +16,38 @@ export default function SettingsWorkspace() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { theme, setTheme, toggleTheme, switchable } = useTheme();
   const [settings, setSettings] = useState(() => getAppSettings());
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+
+  const changePassword = async () => {
+    if (newPassword.length < 8) {
+      toast.error("The new password must be at least 8 characters");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      toast.error("The two new passwords do not match");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const response = await fetch(`${API_URL}/api/users/me/password`, {
+        method: "PATCH",
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      await handleResponse(response);
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      toast.success("Password updated");
+    } catch (error: any) {
+      toast.error(error?.message || "Could not change the password");
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   const updateCustomerRules = (patch: Partial<typeof settings.customerRules>) => {
     setSettings((prev) => {
@@ -98,6 +132,41 @@ export default function SettingsWorkspace() {
                   aria-label="Toggle dark mode"
                 />
               </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-6 shadow-sm">
+            <div className="font-semibold">Change password</div>
+            <div className="text-sm text-slate-500 dark:text-slate-400">
+              If an admin gave you a temporary password, set your own here.
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <Input
+                type="password"
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                placeholder="Current password"
+                aria-label="Current password"
+              />
+              <Input
+                type="password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                placeholder="New password (8+ characters)"
+                aria-label="New password"
+              />
+              <Input
+                type="password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                placeholder="Repeat the new password"
+                aria-label="Repeat the new password"
+              />
+            </div>
+            <div className="mt-3 flex justify-end">
+              <Button type="button" onClick={() => void changePassword()} disabled={savingPassword}>
+                {savingPassword ? "Saving..." : "Update password"}
+              </Button>
             </div>
           </div>
 

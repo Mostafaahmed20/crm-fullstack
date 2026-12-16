@@ -17,6 +17,8 @@ export type AdminUserRecord = {
   emailVerified?: boolean;
   /** An admin can switch an account off without deleting it. */
   isActive?: boolean;
+  /** True while the account still carries a temporary password an admin handed out. */
+  mustChangePassword?: boolean;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -35,6 +37,7 @@ function normalizeAdminUserRecord(input: any): AdminUserRecord {
     canViewAllAnalytics: Boolean(input?.canViewAllAnalytics),
     emailVerified: typeof input?.emailVerified === "boolean" ? input.emailVerified : undefined,
     isActive: typeof input?.isActive === "boolean" ? input.isActive : undefined,
+    mustChangePassword: typeof input?.mustChangePassword === "boolean" ? input.mustChangePassword : undefined,
     createdAt: typeof input?.createdAt === "string" ? input.createdAt : undefined,
     updatedAt: typeof input?.updatedAt === "string" ? input.updatedAt : undefined,
   };
@@ -239,6 +242,22 @@ export const adminUserApi = {
     });
     const raw = await handleResponse<any>(response);
     return raw?.user ? normalizeAdminUserRecord(raw.user) : normalizeAdminUserRecord(raw);
+  },
+
+  /**
+   * Hand an account a temporary password. The plain value comes back in this one response and is
+   * never readable again, so the page has to show it to the admin immediately.
+   */
+  resetPassword: async (userId: string): Promise<{ temporaryPassword: string; user: AdminUserRecord }> => {
+    const response = await fetch(`${API_URL}/api/users/admin/${encodeURIComponent(userId)}/reset-password`, {
+      method: "POST",
+      headers: getAuthHeaders(),
+    });
+    const raw = await handleResponse<any>(response);
+    return {
+      temporaryPassword: String(raw?.temporaryPassword || ""),
+      user: normalizeAdminUserRecord(raw?.user ?? raw),
+    };
   },
 
   /** Switch an account on or off: an off account cannot sign in, and nothing it owns is deleted. */
