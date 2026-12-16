@@ -23,13 +23,11 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [googleRecovery, setGoogleRecovery] = useState<{ message: string; recoveryUrl: string } | null>(null);
-  const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setGoogleRecovery(null);
-    setVerifyMessage(null);
     try {
       await requestPasswordReset(email);
       toast.success("If account exists, reset instructions were sent");
@@ -47,9 +45,8 @@ export default function ForgotPassword() {
           } else {
             toast.error(error.message || "Google account recovery is required");
           }
-        } else if (error.code === "EMAIL_NOT_VERIFIED") {
-          setVerifyMessage(error.message || "Please verify your email first.");
-          toast.error("Email not verified.");
+        } else if (error.code === "PASSWORD_RESET_EMAIL_FAILED") {
+          toast.error(error.message || "The reset email could not be sent. Ask an admin to reset the password.");
         } else {
           toast.error(error.message || "Request failed");
         }
@@ -94,19 +91,6 @@ export default function ForgotPassword() {
           </div>
         )}
 
-        {verifyMessage && (
-          <div className="mt-4 rounded-lg border border-sky-200 bg-sky-50 p-3">
-            <p className="text-xs text-sky-900">{verifyMessage}</p>
-            <Button
-              type="button"
-              variant="outline"
-              className="mt-2 h-9 w-full border-sky-300 text-sky-900 hover:bg-sky-100"
-              onClick={() => navigate(`/verify-email?email=${encodeURIComponent(email)}`)}
-            >
-              Verify email
-            </Button>
-          </div>
-        )}
       </div>
     </div>
   );

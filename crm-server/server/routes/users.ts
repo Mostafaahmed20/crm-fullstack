@@ -355,7 +355,7 @@ router.post("/forgot-password", forgotPasswordRateLimit, async (req: Request, re
         username: user.username,
         token: resetToken,
       });
-      await trySendEmailWithFallback({
+      const sendResult = await trySendEmailWithFallback({
         to: user.email,
         subject: emailPayload.subject,
         html: emailPayload.html,
@@ -363,6 +363,13 @@ router.post("/forgot-password", forgotPasswordRateLimit, async (req: Request, re
         fallbackPath: "/reset-password",
         fallbackToken: resetToken,
       });
+      // The same rule as verification: a mail the provider refused is a failure, not a quiet yes.
+      if (!sendResult.delivered) {
+        return res.status(200).json({
+          message: "We could not send the reset email. Ask an admin to reset the password for this account.",
+          code: "PASSWORD_RESET_EMAIL_FAILED",
+        });
+      }
     }
 
     res.json({ message: "If account exists, password reset instructions were sent" });
