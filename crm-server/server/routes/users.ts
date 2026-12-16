@@ -333,7 +333,7 @@ router.post("/resend-verification", async (req: Request, res: Response) => {
       username: user.username,
       token: verificationToken,
     });
-    await trySendEmailWithFallback({
+    const sendResult = await trySendEmailWithFallback({
       to: user.email,
       subject: emailPayload.subject,
       html: emailPayload.html,
@@ -341,6 +341,16 @@ router.post("/resend-verification", async (req: Request, res: Response) => {
       fallbackPath: "/verify-email",
       fallbackToken: verificationToken,
     });
+
+    // Saying "sent" when the send failed left people waiting for a mail that was never accepted by
+    // the provider. The account exists either way; the failure is reported so the person can ask an
+    // admin instead of clicking resend again.
+    if (!sendResult.delivered) {
+      return res.status(200).json({
+        message: "We could not send the verification email right now. Ask an admin to verify the account.",
+        code: "VERIFICATION_EMAIL_FAILED",
+      });
+    }
 
     res.json({ message: "If account exists, a verification email was sent" });
   } catch (error) {
