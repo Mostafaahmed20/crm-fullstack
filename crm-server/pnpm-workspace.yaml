@@ -1,2 +1,8 @@
 packages:
   - "server"
+# pnpm 10 blocks dependency build scripts by default and fails the install when a package needs
+# one. esbuild fetches its platform binary and msgpackr-extract compiles a native addon, so the
+# server install has to allow exactly these two and nothing else.
+onlyBuiltDependencies:
+  - "esbuild"
+  - "msgpackr-extract"

@@ -10,5 +10,6 @@
     "migrate:order-fulfillment-references": "pnpm --filter @trello/server run migrate:order-fulfillment-references",
     "migrate:reservation-references": "pnpm --filter @trello/server run migrate:reservation-references",
     "start": "pnpm --filter @trello/server run start"
-  }
+  },
+  "packageManager": "pnpm@10.22.0"
 }

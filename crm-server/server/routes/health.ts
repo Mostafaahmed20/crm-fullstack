@@ -52,6 +52,9 @@ router.get("/", async (_req, res: Response) => {
     const ok = dbReady && jobsHealthy;
     const payload = {
       ok,
+      // Which build is actually serving. Railway sets the commit it built from, so "is the deployed
+      // version the one we pushed" is a question the health check answers instead of a guess.
+      commit: (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.GIT_COMMIT_SHA || "").slice(0, 7) || "unknown",
       db: dbReady ? "up" : "down",
       redis: redisStatus,
       email: emailConfigured ? "configured" : "not_configured",
