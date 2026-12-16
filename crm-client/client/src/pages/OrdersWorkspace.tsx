@@ -1567,7 +1567,9 @@ export default function OrdersWorkspace() {
                   </div>
                 </div>
                 <OrderAccountingPanel
-                  order={selectedOrder}
+                  // The balance to settle is the verified outstanding, so a pending or refunded
+                  // transfer can never make it read larger or smaller than what is really owed.
+                  order={{ ...selectedOrder, balance: Number(selectedOrder.payment?.verifiedOutstanding ?? selectedOrder.balance) }}
                   readiness={accountingReadiness[selectedOrder._id]}
                   amendments={selectedAmendments}
                   canWorkflow={canWorkflow}
