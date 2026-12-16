@@ -11,7 +11,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { adminUserApi, AdminUserRecord, GlobalUserRole } from "@/lib/api";
 import { canManageGlobalUsers } from "@/lib/authz";
 
-type PendingAction = "role" | "workflow" | "analytics";
+type PendingAction = "role" | "workflow" | "analytics" | "active";
 const WORKFLOW_ROLES = ["sales", "operations", "accounting"] as const;
 
 export default function AdminUsersWorkspace() {
@@ -110,6 +110,20 @@ export default function AdminUsersWorkspace() {
     }
   };
 
+  const handleActiveToggle = async (target: AdminUserRecord, nextValue: boolean) => {
+    if ((target.isActive !== false) === nextValue) return;
+    setPendingAction(target._id, "active");
+    try {
+      const updated = await adminUserApi.setActive(target._id, nextValue);
+      updateRow(updated);
+      toast.success(`Account ${nextValue ? "switched on" : "switched off"} for ${target.username}`);
+    } catch (error: any) {
+      toast.error(error?.message || "Failed to update the account");
+    } finally {
+      setPendingAction(target._id);
+    }
+  };
+
   const handleWorkflowRoleToggle = async (target: AdminUserRecord, role: (typeof WORKFLOW_ROLES)[number]) => {
     const current = target.workflowRoles || [];
     const next = current.includes(role) ? current.filter((value) => value !== role) : [...current, role];
@@ -186,7 +200,7 @@ export default function AdminUsersWorkspace() {
                         <th className="px-3 py-2 text-left">Role</th>
                         <th className="px-3 py-2 text-left">Departments</th>
                         <th className="px-3 py-2 text-left">Analytics</th>
-                        <th className="px-3 py-2 text-left">Verified</th>
+                        <th className="px-3 py-2 text-left">Access</th>
                         <th className="px-3 py-2 text-left">Updated</th>
                       </tr>
                     </thead>
@@ -249,15 +263,19 @@ export default function AdminUsersWorkspace() {
                               )}
                             </td>
                             <td className="px-3 py-3">
-                              <span
-                                className={`inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ${
-                                  row.emailVerified
-                                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
-                                    : "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
-                                }`}
-                              >
-                                {row.emailVerified ? "Verified" : "Unverified"}
-                              </span>
+                              <div className="flex items-center gap-2">
+                                <Switch
+                                  checked={row.isActive !== false}
+                                  onCheckedChange={(checked) => void handleActiveToggle(row, !!checked)}
+                                  disabled={!!rowPending}
+                                />
+                                <span className="text-xs text-slate-500 dark:text-slate-400">
+                                  {row.isActive !== false ? "Active" : "Off"}
+                                </span>
+                              </div>
+                              {rowPending === "active" && (
+                                <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">Saving...</div>
+                              )}
                             </td>
                             <td className="px-3 py-3 text-xs text-slate-500 dark:text-slate-400">
                               {row.updatedAt ? new Date(row.updatedAt).toLocaleString() : "--"}

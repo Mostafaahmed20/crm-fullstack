@@ -11,6 +11,8 @@ export interface IUser extends Document {
   authProvider: "local" | "google";
   googleId?: string;
   emailVerified: boolean;
+  /** An admin can stop an account from signing in without deleting anything it owns. */
+  isActive: boolean;
   emailVerificationToken?: string;
   emailVerificationExpires?: Date;
   resetPasswordToken?: string;
@@ -40,6 +42,7 @@ const userSchema = new mongoose.Schema<IUser>(
     authProvider: { type: String, enum: ["local", "google"], default: "local" },
     googleId: { type: String, unique: true, sparse: true },
     emailVerified: { type: Boolean, default: false },
+    isActive: { type: Boolean, default: true },
     emailVerificationToken: { type: String },
     emailVerificationExpires: { type: Date },
     resetPasswordToken: { type: String },

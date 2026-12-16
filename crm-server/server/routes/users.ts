@@ -19,6 +19,7 @@ import {
 } from "../lib/email.js";
 import { normalizeUserRole } from "../lib/accessControl.js";
 import { normalizeWorkflowRoles, WORKFLOW_ROLES } from "../lib/accessControl.js";
+import { writeAuditEvent } from "../lib/audit.js";
 
 const router = Router();
 const GOOGLE_CLIENT_ID = env.GOOGLE_CLIENT_ID;
@@ -75,6 +76,7 @@ function toAdminUserSummary(user: any) {
     workflowRoles: normalizeWorkflowRoles((user as any).workflowRoles, user.role),
     canViewAllAnalytics: Boolean(user.canViewAllAnalytics),
     emailVerified: Boolean(user.emailVerified),
+    isActive: user.isActive !== false,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -106,13 +108,12 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
       return res.status(400).json({ message: "Email already in use" });
     }
 
-    const verificationToken = createRawToken();
-    const verificationTokenHash = hashToken(verificationToken);
-
     // A fresh install has no administrator at all, and only an administrator can open the
     // Users page and hand out departments. So the first account owns the install.
     const isFirstAccount = (await User.estimatedDocumentCount()) === 0;
 
+    // No verification mail: the provider could not reach new signups, so an account is usable the
+    // moment it is created. An admin still decides whether it stays on, from the Users page.
     const user = new User({
       username: String(username).trim(),
       email: normalizedEmail,
@@ -120,42 +121,13 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
       ...(isFirstAccount ? { role: "admin" } : {}),
       workflowRoles: ["sales"],
       authProvider: "local",
-      emailVerified: false,
-      emailVerificationToken: verificationTokenHash,
-      emailVerificationExpires: new Date(Date.now() + 24 * 60 * 60 * 1000),
+      emailVerified: true,
+      isActive: true,
     });
     await user.save();
 
-    const emailPayload = buildEmailVerificationEmail({
-      username: user.username,
-      token: verificationToken,
-    });
-    const sendResult = await trySendEmailWithFallback({
-      to: user.email,
-      subject: emailPayload.subject,
-      html: emailPayload.html,
-      text: emailPayload.text,
-      fallbackPath: "/verify-email",
-      fallbackToken: verificationToken,
-    });
-
-    if (!sendResult.delivered && "devUrl" in sendResult && sendResult.devUrl) {
-      return res.status(201).json({
-        message: "Account created. Email delivery is restricted in development; use the dev verification link.",
-        devVerificationUrl: sendResult.devUrl,
-      });
-    }
-
-    if (!sendResult.delivered) {
-      return res.status(201).json({
-        message:
-          "Account created, but no verification email was sent. An admin can verify the account from the Users page.",
-        code: "VERIFICATION_EMAIL_FAILED",
-      });
-    }
-
     return res.status(201).json({
-      message: "Account created. Please verify your email before login.",
+      message: "Account created. You can sign in now.",
     });
   } catch (error) {
     console.error("Register error:", error);
@@ -190,10 +162,10 @@ router.post("/login", loginRateLimit, async (req: Request, res: Response) => {
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
-    if (!user.emailVerified) {
+    if ((user as any).isActive === false) {
       return res.status(403).json({
-        message: "Please verify your email before logging in",
-        code: "EMAIL_NOT_VERIFIED",
+        message: "This account is turned off. Ask an admin to switch it back on.",
+        code: "ACCOUNT_DISABLED",
       });
     }
 
@@ -434,6 +406,47 @@ router.post("/reset-password", resetPasswordRateLimit, async (req: Request, res:
 
 // PATCH /api/users/admin/:userId/analytics-access
 router.patch(
+  "/admin/:userId/active",
+  authMiddleware,
+  requireVerifiedEmail,
+  requireGlobalAdmin,
+  async (req: AuthRequest, res: Response) => {
+    try {
+      const { isActive } = req.body ?? {};
+      if (typeof isActive !== "boolean") {
+        return res.status(400).json({ message: "`isActive` boolean is required" });
+      }
+
+      const user = await User.findById(req.params.userId).select(
+        "_id username email role workflowRoles canViewAllAnalytics emailVerified isActive createdAt updatedAt"
+      );
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+      if (!isActive && String(user._id) === String(req.userId)) {
+        return res.status(400).json({ message: "You cannot turn off your own account" });
+      }
+
+      user.isActive = isActive;
+      await user.save();
+      await writeAuditEvent({
+        req,
+        action: isActive ? "user.account_enabled" : "user.account_disabled",
+        message: `${String(req.user?.username || "An admin")} ${isActive ? "switched on" : "switched off"} the account ${user.email}`,
+        category: "access",
+        target: { id: user._id, type: "user", label: user.email },
+        meta: { isActive },
+      });
+
+      res.json({ message: isActive ? "Account switched on" : "Account switched off", user: toAdminUserSummary(user) });
+    } catch (error) {
+      console.error("Update account state error:", error);
+      res.status(500).json({ message: "Server error" });
+    }
+  }
+);
+
+router.patch(
   "/admin/:userId/analytics-access",
   authMiddleware,
   requireVerifiedEmail,
@@ -449,7 +462,7 @@ router.patch(
       }
 
       const user = await User.findById(req.params.userId).select(
-        "_id username email role workflowRoles canViewAllAnalytics emailVerified createdAt updatedAt"
+        "_id username email role workflowRoles canViewAllAnalytics emailVerified isActive createdAt updatedAt"
       );
       if (!user) {
         return res.status(404).json({ message: "User not found" });
@@ -502,7 +515,7 @@ router.get(
   async (_req: AuthRequest, res: Response) => {
     try {
       const users = await User.find({})
-        .select("_id username email role workflowRoles canViewAllAnalytics emailVerified createdAt updatedAt")
+        .select("_id username email role workflowRoles canViewAllAnalytics emailVerified isActive createdAt updatedAt")
         .sort({ createdAt: -1 });
 
       res.json({
@@ -531,7 +544,7 @@ router.patch(
       }
 
       const user = await User.findById(req.params.userId).select(
-        "_id username email role workflowRoles canViewAllAnalytics emailVerified createdAt updatedAt"
+        "_id username email role workflowRoles canViewAllAnalytics emailVerified isActive createdAt updatedAt"
       );
       if (!user) {
         return res.status(404).json({ message: "User not found" });
@@ -580,7 +593,7 @@ router.patch(
       return res.status(400).json({ message: "workflowRoles must be a list of sales, operations, and/or accounting" });
     }
     const workflowRoles = [...new Set(input)] as Array<(typeof WORKFLOW_ROLES)[number]>;
-    const user = await User.findById(req.params.userId).select("_id username email role workflowRoles canViewAllAnalytics emailVerified createdAt updatedAt");
+    const user = await User.findById(req.params.userId).select("_id username email role workflowRoles canViewAllAnalytics emailVerified isActive createdAt updatedAt");
     if (!user) return res.status(404).json({ message: "User not found" });
     user.workflowRoles = workflowRoles;
     await user.save();

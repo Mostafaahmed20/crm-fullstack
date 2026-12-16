@@ -15,6 +15,8 @@ export type AdminUserRecord = {
   workflowRoles?: WorkflowDepartment[];
   canViewAllAnalytics: boolean;
   emailVerified?: boolean;
+  /** An admin can switch an account off without deleting it. */
+  isActive?: boolean;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -32,6 +34,7 @@ function normalizeAdminUserRecord(input: any): AdminUserRecord {
       : undefined,
     canViewAllAnalytics: Boolean(input?.canViewAllAnalytics),
     emailVerified: typeof input?.emailVerified === "boolean" ? input.emailVerified : undefined,
+    isActive: typeof input?.isActive === "boolean" ? input.isActive : undefined,
     createdAt: typeof input?.createdAt === "string" ? input.createdAt : undefined,
     updatedAt: typeof input?.updatedAt === "string" ? input.updatedAt : undefined,
   };
@@ -233,6 +236,17 @@ export const adminUserApi = {
       method: "PATCH",
       headers: getAuthHeaders(),
       body: JSON.stringify({ canViewAllAnalytics }),
+    });
+    const raw = await handleResponse<any>(response);
+    return raw?.user ? normalizeAdminUserRecord(raw.user) : normalizeAdminUserRecord(raw);
+  },
+
+  /** Switch an account on or off: an off account cannot sign in, and nothing it owns is deleted. */
+  setActive: async (userId: string, isActive: boolean) => {
+    const response = await fetch(`${API_URL}/api/users/admin/${encodeURIComponent(userId)}/active`, {
+      method: "PATCH",
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ isActive }),
     });
     const raw = await handleResponse<any>(response);
     return raw?.user ? normalizeAdminUserRecord(raw.user) : normalizeAdminUserRecord(raw);

@@ -68,24 +68,27 @@ export async function requireVerifiedEmail(
   }
 
   if (req.user) {
-    if (!req.user.emailVerified) {
+    // Verification mail is gone: a new account is usable straight away, and what an admin controls
+    // is whether the account is switched on at all.
+    if ((req.user as any).isActive === false) {
       return res.status(403).json({
-        message: "Please verify your email before accessing this resource",
-        code: "EMAIL_NOT_VERIFIED",
+        message: "This account is turned off. Ask an admin to switch it back on.",
+        code: "ACCOUNT_DISABLED",
       });
     }
     return next();
   }
 
   try {
-    const user = await User.findById(req.userId).select("emailVerified");
+    const user = await User.findById(req.userId).select("isActive");
     if (!user) {
       return res.status(401).json({ message: "User not found" });
     }
-    if (!user.emailVerified) {
+    // The account's on/off switch is what an admin owns now, not an email nobody can receive.
+    if ((user as any).isActive === false) {
       return res.status(403).json({
-        message: "Please verify your email before accessing this resource",
-        code: "EMAIL_NOT_VERIFIED",
+        message: "This account is turned off. Ask an admin to switch it back on.",
+        code: "ACCOUNT_DISABLED",
       });
     }
     next();

@@ -35,8 +35,9 @@ export default function Register() {
 
     try {
       await register(username, email, password);
-      toast.success("Account created. Please verify your email.");
-      navigate(`/verify-email?email=${encodeURIComponent(email)}`);
+      // No verification mail any more: the account works the moment it exists.
+      toast.success("Account created. You can sign in now.");
+      navigate("/login");
     } catch (error) {
       if (isAuthApiError(error)) {
         if (error.code === "USE_GOOGLE_LOGIN") {
@@ -45,13 +46,6 @@ export default function Register() {
             message: error.message || "This email is linked to Google sign-in.",
           });
           toast.error("This email is linked to Google. Continue with Google.");
-        } else if (error.code === "EMAIL_NOT_VERIFIED") {
-          setHint({
-            type: "verify_email",
-            message: error.message || "Please verify your email first.",
-            email: error.email || email,
-          });
-          toast.error("Email not verified.");
         } else {
           toast.error(error.message || "Registration failed");
         }
@@ -215,19 +209,6 @@ export default function Register() {
               </div>
             )}
 
-            {hint?.type === "verify_email" && (
-              <div className="mt-4 rounded-lg border border-sky-200 bg-sky-50 p-3">
-                <p className="text-xs text-sky-900">{hint.message}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="mt-2 h-9 w-full border-sky-300 text-sky-900 hover:bg-sky-100"
-                  onClick={() => navigate(`/verify-email?email=${encodeURIComponent(hint.email)}`)}
-                >
-                  Verify email
-                </Button>
-              </div>
-            )}
 
             <div className="mt-6 text-center">
               <span className="text-sm text-[#475569]">Already have an account? </span>
