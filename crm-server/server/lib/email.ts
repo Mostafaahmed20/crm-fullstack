@@ -9,35 +9,102 @@ type SendEmailParams = {
 
 const RESEND_API_KEY = env.RESEND_API_KEY;
 const RESEND_FROM = env.RESEND_FROM;
+const BREVO_API_KEY = env.BREVO_API_KEY;
+const BREVO_FROM = env.BREVO_FROM;
 const APP_BASE_URL = env.APP_BASE_URL;
 
-export async function sendEmail({ to, subject, html, text }: SendEmailParams) {
-  if (!RESEND_API_KEY) {
-    console.warn("RESEND_API_KEY not set. Skipping email.");
-    return { skipped: true };
+/**
+ * What happened to one message.
+ *
+ * A send that never left is a failure, not a quiet success: with no provider key the old code
+ * returned `{skipped:true}` and the caller counted it as delivered, so the screen said "email sent"
+ * for a mail that was never handed to anyone.
+ */
+export type SendEmailResult =
+  | { delivered: true; provider: "brevo" | "resend"; id?: string }
+  | { delivered: false; provider: "brevo" | "resend" | "none"; reason: string };
+
+export function emailProvider(): "brevo" | "resend" | "none" {
+  if (BREVO_API_KEY) return "brevo";
+  if (RESEND_API_KEY) return "resend";
+  return "none";
+}
+
+/** `TaskFlow CRM <no-reply@example.com>` -> the two fields a provider wants. */
+export function parseSender(value: string, fallbackName = "TaskFlow CRM") {
+  const match = String(value || "").match(/^\s*(.*?)\s*<([^>]+)>\s*$/);
+  if (match) return { name: match[1] || fallbackName, email: match[2].trim() };
+  const email = String(value || "").trim();
+  return { name: fallbackName, email };
+}
+
+export async function sendEmail({ to, subject, html, text }: SendEmailParams): Promise<SendEmailResult> {
+  const provider = emailProvider();
+
+  if (provider === "none") {
+    console.warn("No email provider configured (BREVO_API_KEY / RESEND_API_KEY). Nothing was sent.");
+    return { delivered: false, provider, reason: "email_not_configured" };
   }
 
-  const response = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: RESEND_FROM,
-      to,
-      subject,
-      html,
-      ...(text ? { text } : {}),
-    }),
-  });
+  try {
+    if (provider === "brevo") {
+      if (!BREVO_FROM) {
+        console.warn("BREVO_API_KEY is set but BREVO_FROM is not. Nothing was sent.");
+        return { delivered: false, provider, reason: "brevo_from_not_set" };
+      }
+      const sender = parseSender(BREVO_FROM);
+      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "api-key": BREVO_API_KEY,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          sender,
+          to: [{ email: to }],
+          subject,
+          htmlContent: html,
+          ...(text ? { textContent: text } : {}),
+        }),
+      });
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`Brevo rejected the message: ${response.status} ${errorText}`);
+        return { delivered: false, provider, reason: `brevo_${response.status}: ${errorText.slice(0, 300)}` };
+      }
+      const body: any = await response.json().catch(() => ({}));
+      return { delivered: true, provider, id: body?.messageId };
+    }
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Resend error: ${response.status} ${errorText}`);
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${RESEND_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: RESEND_FROM,
+        to,
+        subject,
+        html,
+        ...(text ? { text } : {}),
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error(`Resend rejected the message: ${response.status} ${errorText}`);
+      return { delivered: false, provider, reason: `resend_${response.status}: ${errorText.slice(0, 300)}` };
+    }
+
+    const body: any = await response.json().catch(() => ({}));
+    return { delivered: true, provider, id: body?.id };
+  } catch (error: any) {
+    const reason = String(error?.message || "email_send_failed");
+    console.error(`Could not send email through ${provider}: ${reason}`);
+    return { delivered: false, provider, reason };
   }
-
-  return response.json();
 }
 
 export function buildDueReminderEmail({

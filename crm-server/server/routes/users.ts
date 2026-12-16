@@ -48,25 +48,22 @@ async function trySendEmailWithFallback({
   fallbackPath: string;
   fallbackToken: string;
 }) {
-  try {
-    await sendEmail({ to, subject, html, text });
-    return { delivered: true as const };
-  } catch (error: any) {
-    const message = String(error?.message || "");
-    if (isProd) {
-      console.error(
-        `[EMAIL-SEND-FAILED] Could not send email to ${to}. Reason: ${message || "unknown"}`,
-        error
-      );
-      return { delivered: false as const, reason: message || "email_delivery_failed" };
-    }
+  // sendEmail reports what happened instead of throwing, so one place decides what a caller sees:
+  // a message the provider never accepted is a failure, never a quiet success.
+  const result = await sendEmail({ to, subject, html, text });
+  if (result.delivered) return { delivered: true as const };
 
-    const url = `${appBaseUrl}${fallbackPath}?token=${encodeURIComponent(fallbackToken)}&email=${encodeURIComponent(to)}`;
-    console.warn(
-      `[EMAIL-DEV-FALLBACK] Could not send email to ${to}. Reason: ${message || "unknown"}. Open this URL manually: ${url}`
-    );
-    return { delivered: false as const, devUrl: url, reason: message || "email_delivery_failed" };
+  const message = result.reason || "email_delivery_failed";
+  const url = `${appBaseUrl}${fallbackPath}?token=${encodeURIComponent(fallbackToken)}&email=${encodeURIComponent(to)}`;
+  if (isProd) {
+    console.error(`[EMAIL-SEND-FAILED] Could not send email to ${to}. Provider: ${result.provider}. Reason: ${message}`);
+    return { delivered: false as const, reason: message };
   }
+
+  console.warn(
+    `[EMAIL-DEV-FALLBACK] Could not send email to ${to}. Reason: ${message}. Open this URL manually: ${url}`
+  );
+  return { delivered: false as const, devUrl: url, reason: message };
 }
 
 function toAdminUserSummary(user: any) {
@@ -152,7 +149,7 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
     if (!sendResult.delivered) {
       return res.status(201).json({
         message:
-          "Account created. The verification email could not be sent right now; an admin can verify the account.",
+          "Account created, but no verification email was sent. An admin can verify the account from the Users page.",
         code: "VERIFICATION_EMAIL_FAILED",
       });
     }
@@ -347,7 +344,7 @@ router.post("/resend-verification", async (req: Request, res: Response) => {
     // admin instead of clicking resend again.
     if (!sendResult.delivered) {
       return res.status(200).json({
-        message: "We could not send the verification email right now. Ask an admin to verify the account.",
+        message: "No verification email was sent. An admin can verify the account from the Users page.",
         code: "VERIFICATION_EMAIL_FAILED",
       });
     }

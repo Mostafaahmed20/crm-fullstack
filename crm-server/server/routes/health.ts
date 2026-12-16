@@ -1,6 +1,7 @@
 import { Router, Response } from "express";
 import mongoose from "mongoose";
 import { env } from "../config/env.js";
+import { emailProvider } from "../lib/email.js";
 import {
   getBullMqError,
   getBullMqRuntime,
@@ -58,6 +59,8 @@ router.get("/", async (_req, res: Response) => {
       db: dbReady ? "up" : "down",
       redis: redisStatus,
       email: emailConfigured ? "configured" : "not_configured",
+      // Which provider would carry a message right now, so "did Brevo go live" is answerable.
+      emailProvider: emailProvider(),
       jobs: {
         configured: env.USE_BULLMQ_JOBS ? "bullmq" : "timer",
         active: jobMode,

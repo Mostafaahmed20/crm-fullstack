@@ -90,7 +90,11 @@ export const env = {
   REDIS_URL: readString("REDIS_URL", "redis://127.0.0.1:6379"),
   RESEND_API_KEY: readString("RESEND_API_KEY"),
   RESEND_FROM: readString("RESEND_FROM", "Trello Clone <no-reply@example.com>"),
-  EMAIL_ENABLED: Boolean(readString("RESEND_API_KEY")),
+  // Brevo carries the verification mail while the Resend account has no verified domain: its free
+  // tier allows 300 messages a day and only needs the sender address confirmed, not a domain.
+  BREVO_API_KEY: readString("BREVO_API_KEY"),
+  BREVO_FROM: readString("BREVO_FROM"),
+  EMAIL_ENABLED: Boolean(readString("BREVO_API_KEY") || readString("RESEND_API_KEY")),
   GOOGLE_CLIENT_ID: readString("GOOGLE_CLIENT_ID"),
   CLOUDINARY_CLOUD_NAME: readString("CLOUDINARY_CLOUD_NAME"),
   CLOUDINARY_API_KEY: readString("CLOUDINARY_API_KEY"),
