@@ -216,6 +216,11 @@ export default function TicketsInbox() {
 
   const canManageTicket = (ticket: TicketItem) => {
     if (isGlobalAdminUser) return true;
+    // The case itself says who may work it: its owner, the people the owner added, an admin. Asking
+    // for a board role instead hid the controls from the person who opened the case, so their
+    // status, priority and assignment changes were dropped with a permission toast.
+    const access = (ticket.card as any)?.access;
+    if (access && typeof access.canEdit === "boolean") return access.canEdit;
     const role = getUserBoardRole(ticket.board);
     return role === "admin" || role === "member";
   };
