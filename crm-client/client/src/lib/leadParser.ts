@@ -36,14 +36,44 @@ function phoneScore(raw: string): number {
   return 0;
 }
 
+const DATE_FRAGMENT = /\b\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\b/g;
+const PHONE_LABEL = /^\s*(?:phone|mobile|tel|whatsapp|number|رقم الجوال|رقم الهاتف|الجوال|الموبايل|جوال|هاتف|موبايل)\s*[:\-–]\s*/i;
+
+/**
+ * A name may contain a number ("Ahmed 2", "محمد ٣") and still be a name: what disqualifies a line is
+ * having no letters at all, being a date, or being a phone number. Dropping every line with a digit
+ * is why the case ended up titled with the phone number and the client's name was lost.
+ */
 function looksLikeName(line: string): boolean {
   const value = line.trim();
   if (!value) return false;
-  if (/\d/.test(value)) return false;
   if (value.includes("@")) return false;
   if (value.length > 40) return false;
-  const words = value.split(/\s+/).filter(Boolean);
+  // Arabic or Latin letters, without a unicode-regex flag the older build target rejects.
+  if (!/[A-Za-z\u0600-\u06FF]/.test(value)) return false;
+  if (DATE_FRAGMENT.test(value)) return false;
+  DATE_FRAGMENT.lastIndex = 0;
+  // A price or a long number makes the line a sentence about money, not a name.
+  if (/(?:ريال|دولار|درهم|جنيه|\$|€|\bsar\b|\busd\b|\baed\b|\begp\b|سعر|ميزانية|price)/i.test(value)) return false;
+  const digitRuns = value.match(/\d+/g) || [];
+  if (digitRuns.some((run) => run.length > 3)) return false;
+  PHONE_RUN.lastIndex = 0;
+  if (PHONE_RUN.test(value)) return false;
+  PHONE_RUN.lastIndex = 0;
+  const withoutPhone = value.replace(PHONE_RUN, " ").trim();
+  if (!withoutPhone) return false;
+  const words = withoutPhone.split(/\s+/).filter(Boolean);
   return words.length > 0 && words.length <= 5;
+}
+
+/** A name with a date or a number glued to it keeps the name and loses the rest. */
+function cleanName(value: string): string {
+  return value
+    .replace(PHONE_RUN, " ")
+    .replace(DATE_FRAGMENT, " ")
+    .replace(/\s{2,}/g, " ")
+    .replace(/^[\s:–-]+|[\s:–-]+$/g, "")
+    .trim();
 }
 
 export function parseLeadMessage(input: string): ParsedLead {
@@ -74,7 +104,7 @@ export function parseLeadMessage(input: string): ParsedLead {
     if (name) return;
     const labelled = line.match(NAME_LABEL);
     if (labelled && labelled[1]) {
-      const value = labelled[1].replace(PHONE_RUN, "").trim();
+      const value = cleanName(labelled[1]);
       if (value) {
         name = value;
         nameLineIndex = index;
@@ -97,7 +127,7 @@ export function parseLeadMessage(input: string): ParsedLead {
   if (!name) {
     const firstLineIndex = lines.findIndex((line) => line.trim());
     if (firstLineIndex >= 0 && looksLikeName(lines[firstLineIndex])) {
-      name = lines[firstLineIndex].trim();
+      name = cleanName(lines[firstLineIndex]);
       nameLineIndex = firstLineIndex;
     }
   }
@@ -105,6 +135,8 @@ export function parseLeadMessage(input: string): ParsedLead {
   // 3) Request: everything that is not the name line or the phone number.
   const remaining = lines
     .filter((_line, index) => index !== nameLineIndex)
+    // "رقم الجوال:" is a label for the number below it, not part of what the client asked for.
+    .filter((line) => !(PHONE_LABEL.test(line) && !line.replace(PHONE_LABEL, "").trim()))
     .join("\n")
     .replace(phone ? phone : /$^/, " ")
     .replace(/[ \t]+\n/g, "\n")

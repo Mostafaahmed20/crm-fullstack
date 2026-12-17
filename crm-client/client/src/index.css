@@ -258,8 +258,9 @@
     @apply bg-slate-800 text-slate-200;
   }
 
+  /* The card is white in the light theme: a near-white title was unreadable on it. */
   .ticket-title {
-    @apply text-[15px] font-bold tracking-tight text-[#E8EEF9];
+    @apply text-[15px] font-bold tracking-tight text-slate-900;
   }
 
   .dark .ticket-title {
@@ -267,7 +268,7 @@
   }
 
   .ticket-subtitle {
-    @apply text-xs text-[#9CB0C9] truncate;
+    @apply text-xs text-[#64748B] truncate;
   }
 
   .dark .ticket-subtitle {

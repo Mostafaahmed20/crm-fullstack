@@ -70,3 +70,21 @@ test("falls back to the phone number when the message has no name", () => {
   assert.equal(parsed.phone, "0560547240");
   assert.equal(parsed.name, "0560547240");
 });
+
+test("keeps a name that contains a number instead of titling the case with the phone", () => {
+  const parsed = parseLeadMessage("Ahmed 2\n+966 53 300 2349\nمحتاج عمرة");
+  assert.equal(parsed.name, "Ahmed 2");
+  assert.equal(parsed.phone, "+966 53 300 2349");
+});
+
+test("drops a date glued to the name and keeps the Arabic name", () => {
+  const parsed = parseLeadMessage("Name: محمد العتيبي 2026-03-15\n+966 55 111 2233");
+  assert.equal(parsed.name, "محمد العتيبي");
+});
+
+test("a phone label is not left hanging in the request", () => {
+  const parsed = parseLeadMessage("فهد\nرقم الجوال:\n+966 50 999 8877\nعايز فيزا");
+  assert.equal(parsed.phone, "+966 50 999 8877");
+  assert.equal(parsed.name, "فهد");
+  assert.doesNotMatch(parsed.request, /رقم الجوال/);
+});
