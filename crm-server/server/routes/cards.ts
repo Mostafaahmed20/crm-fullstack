@@ -303,7 +303,9 @@ router.get("/:cardId", boardAuth(), async (req: BoardAuthRequest, res: Response)
  * Only the owner (or an admin) decides, and the change is audited both ways: a case that silently
  * gained an editor is as bad as one that silently lost one.
  */
-router.put("/:cardId/editors", boardAuth("guest"), async (req: BoardAuthRequest, res: Response) => {
+// Card-level rights come from the case, not from the board: a person the owner adds may edit it
+// even when the board never listed them. canEditCard / canManageCardAccess below decide.
+router.put("/:cardId/editors", boardAuth(), async (req: BoardAuthRequest, res: Response) => {
   try {
     const card = await Card.findById(req.params.cardId);
     if (!card) return res.status(404).json({ message: "Card not found" });
@@ -361,7 +363,7 @@ router.put("/:cardId/editors", boardAuth("guest"), async (req: BoardAuthRequest,
 });
 
 // PATCH /api/boards/:boardId/lists/:listId/cards/:cardId - Update a card
-router.patch("/:cardId", boardAuth("guest"), async (req: BoardAuthRequest, res: Response) => {
+router.patch("/:cardId", boardAuth(), async (req: BoardAuthRequest, res: Response) => {
   try {
     const boardId = req.params.boardId as string;
     const listId = req.params.listId as string;
@@ -794,7 +796,7 @@ router.delete("/:cardId", boardAuth("admin"), async (req: BoardAuthRequest, res:
 });
 
 // POST /api/boards/:boardId/lists/:listId/cards/reorder - Reorder / move cards
-router.post("/reorder", boardAuth("member"), async (req: BoardAuthRequest, res: Response) => {
+router.post("/reorder", boardAuth(), async (req: BoardAuthRequest, res: Response) => {
   try {
     const boardId = req.params.boardId as string;
     const listId = req.params.listId as string;
@@ -969,7 +971,7 @@ router.post("/reorder", boardAuth("member"), async (req: BoardAuthRequest, res: 
 });
 
 // POST /api/boards/:boardId/lists/:listId/cards/:cardId/comments - Add comment
-router.post("/:cardId/comments", boardAuth("guest"), async (req: BoardAuthRequest, res: Response) => {
+router.post("/:cardId/comments", boardAuth(), async (req: BoardAuthRequest, res: Response) => {
   try {
     const { text } = req.body;
 
@@ -1118,7 +1120,7 @@ router.post("/:cardId/comments", boardAuth("guest"), async (req: BoardAuthReques
 });
 
 // PATCH /api/boards/:boardId/lists/:listId/cards/:cardId/comments/:commentId - Edit comment
-router.patch("/:cardId/comments/:commentId", boardAuth("guest"), async (req: BoardAuthRequest, res: Response) => {
+router.patch("/:cardId/comments/:commentId", boardAuth(), async (req: BoardAuthRequest, res: Response) => {
   try {
     const { text } = req.body;
 
@@ -1174,7 +1176,7 @@ router.patch("/:cardId/comments/:commentId", boardAuth("guest"), async (req: Boa
 });
 
 // DELETE /api/boards/:boardId/lists/:listId/cards/:cardId/comments/:commentId - Delete comment
-router.delete("/:cardId/comments/:commentId", boardAuth("guest"), async (req: BoardAuthRequest, res: Response) => {
+router.delete("/:cardId/comments/:commentId", boardAuth(), async (req: BoardAuthRequest, res: Response) => {
   try {
     const card = await Card.findById(req.params.cardId);
     if (!card) {
@@ -1227,7 +1229,7 @@ router.delete("/:cardId/comments/:commentId", boardAuth("guest"), async (req: Bo
 // POST /api/boards/:boardId/lists/:listId/cards/:cardId/attachments - Upload attachment
 router.post(
   "/:cardId/attachments",
-  boardAuth("guest"),
+  boardAuth(),
   upload.single("file"),
   async (req: BoardAuthRequest, res: Response) => {
     try {
@@ -1297,7 +1299,7 @@ router.post(
 // DELETE /api/boards/:boardId/lists/:listId/cards/:cardId/attachments/:attachmentId
 router.delete(
   "/:cardId/attachments/:attachmentId",
-  boardAuth("member"),
+  boardAuth(),
   async (req: BoardAuthRequest, res: Response) => {
     try {
       const card = await Card.findById(req.params.cardId);
