@@ -1,7 +1,7 @@
 import { Response, NextFunction } from "express";
 import { Board, BoardRole } from "../models/Board.js";
 import { AuthRequest } from "./auth.js";
-import { BOARD_ROLE_HIERARCHY, getBoardRole, isGlobalAdmin } from "../lib/accessControl.js";
+import { BOARD_ROLE_HIERARCHY, resolveBoardRole } from "../lib/accessControl.js";
 
 export interface BoardAuthRequest extends AuthRequest {
   board?: any;
@@ -25,12 +25,6 @@ export function boardAuth(minRole?: BoardRole) {
         return res.status(404).json({ message: "Board not found" });
       }
 
-      if (isGlobalAdmin(req.user)) {
-        req.board = board;
-        req.boardRole = "admin";
-        return next();
-      }
-
       const members = board.members as any[];
 
       // Auto-migrate old member format (ObjectId[]) on access.
@@ -46,9 +40,10 @@ export function boardAuth(minRole?: BoardRole) {
         }
       }
 
-      // Boards are visible to every authenticated user. Non-members receive
-      // observer access; an admin can grant edit access by adding them as a member.
-      const memberRole = getBoardRole(board, req.userId!) || "observer";
+      // Boards are visible to every authenticated user. A global admin and the board's owner
+      // act as admin everywhere on it; a non-member gets observer access, and an admin can grant
+      // edit access by adding them as a member.
+      const memberRole = resolveBoardRole(board, req.user, req.userId);
 
       req.board = board;
       req.boardRole = memberRole;
@@ -59,6 +54,9 @@ export function boardAuth(minRole?: BoardRole) {
         if (userLevel < requiredLevel) {
           return res.status(403).json({
             message: `This action requires "${minRole}" role or higher`,
+            code: "BOARD_ROLE_REQUIRED",
+            requiredRole: minRole,
+            boardRole: memberRole,
           });
         }
       }

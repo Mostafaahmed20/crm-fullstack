@@ -51,14 +51,33 @@ export function canViewAllAnalytics(user: AppUserAccessShape): boolean {
 
 export function getBoardRole(board: any, userId: string): BoardRole | null {
   const members = (board?.members || []) as any[];
-  if (members.length > 0 && members[0]?.user !== undefined) {
+  const modernFormat = members.length > 0 && members[0]?.user !== undefined;
+  const ownsBoard = Boolean(userId) && String(board?.owner) === String(userId);
+
+  if (modernFormat) {
     const entry = members.find((m) => String(m.user) === String(userId));
-    return (entry?.role as BoardRole) || null;
+    if (entry?.role) return entry.role as BoardRole;
+  } else if (members.some((m) => String(m) === String(userId))) {
+    return ownsBoard ? "admin" : "member";
   }
 
-  if (String(board?.owner) === String(userId)) return "admin";
-  const isLegacyMember = members.some((m) => String(m) === String(userId));
-  return isLegacyMember ? "member" : null;
+  // Owning the board is admin on it, listed as a member or not.
+  return ownsBoard ? "admin" : null;
+}
+
+/**
+ * The role a person acts with on a board. A global admin and the board's owner always act as
+ * admin, whatever the member list says; everyone else gets exactly the role they were given.
+ */
+export function resolveBoardRole(
+  board: any,
+  user: { id?: string; role?: unknown } | null | undefined,
+  userId?: string
+): BoardRole {
+  if (isGlobalAdmin(user as AppUserAccessShape)) return "admin";
+  const id = userId || user?.id;
+  const stored = id ? getBoardRole(board, id) : null;
+  return stored || "observer";
 }
 
 export function isBoardMember(board: any, userId: string): boolean {

@@ -205,7 +205,12 @@ export default function TicketsInbox() {
 
   const getUserBoardRole = (board: Board): "admin" | "member" | "guest" | "observer" | null => {
     const membership = board.members.find((member) => member.user?._id === user?._id);
-    return (membership?.role as any) || null;
+    if (membership?.role) return membership.role as any;
+    // A system admin and the board's owner work on every board they open, listed or not.
+    const ownerId = typeof board.owner === "string" ? board.owner : board.owner?._id;
+    if (ownerId && String(ownerId) === String(user?._id)) return "admin";
+    if (isGlobalAdminUser) return "admin";
+    return null;
   };
 
   const canManageTicket = (ticket: TicketItem) => {

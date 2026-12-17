@@ -13,8 +13,7 @@ import { writeAuditEvent } from "../lib/audit.js";
 import { recordActivity } from "../lib/activity.js";
 import {
   BOARD_ROLE_HIERARCHY as ROLE_HIERARCHY,
-  getBoardRole as getUserBoardRole,
-  isGlobalAdmin,
+  resolveBoardRole,
 } from "../lib/accessControl.js";
 
 const router = Router();
@@ -157,7 +156,7 @@ router.patch("/:boardId/archived-cards/:cardId/restore", async (req: AuthRequest
       return res.status(404).json({ message: "Board not found" });
     }
 
-    const role = isGlobalAdmin(req.user) ? "admin" : getUserBoardRole(board, req.userId!);
+    const role = resolveBoardRole(board, req.user, req.userId);
     if (!role || ROLE_HIERARCHY[role] < ROLE_HIERARCHY.member) {
       return res.status(403).json({ message: "Member role or higher is required" });
     }
@@ -210,7 +209,7 @@ router.delete("/:boardId/archived-cards/:cardId", async (req: AuthRequest, res: 
       return res.status(404).json({ message: "Board not found" });
     }
 
-    const role = isGlobalAdmin(req.user) ? "admin" : getUserBoardRole(board, req.userId!);
+    const role = resolveBoardRole(board, req.user, req.userId);
     if (role !== "admin") {
       return res.status(403).json({ message: "Only admins can permanently delete archived cards" });
     }
@@ -291,7 +290,7 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ message: "Board not found" });
     }
 
-    const role = isGlobalAdmin(req.user) ? "admin" : getUserBoardRole(board, req.userId!);
+    const role = resolveBoardRole(board, req.user, req.userId);
     if (role !== "admin") {
       return res
         .status(403)
@@ -352,7 +351,7 @@ router.delete("/:id", async (req: AuthRequest, res: Response) => {
       return res.status(404).json({ message: "Board not found" });
     }
 
-    const role = isGlobalAdmin(req.user) ? "admin" : getUserBoardRole(board, req.userId!);
+    const role = resolveBoardRole(board, req.user, req.userId);
     if (role !== "admin") {
       return res
         .status(403)
@@ -396,7 +395,7 @@ router.post("/:boardId/members", async (req: AuthRequest, res: Response) => {
     }
 
     // Only admins can add members
-    const requesterRole = isGlobalAdmin(req.user) ? "admin" : getUserBoardRole(board, req.userId!);
+    const requesterRole = resolveBoardRole(board, req.user, req.userId);
     if (requesterRole !== "admin") {
       return res
         .status(403)
@@ -469,7 +468,7 @@ router.patch(
         return res.status(404).json({ message: "Board not found" });
       }
 
-      const requesterRole = isGlobalAdmin(req.user) ? "admin" : getUserBoardRole(board, req.userId!);
+      const requesterRole = resolveBoardRole(board, req.user, req.userId);
       if (requesterRole !== "admin") {
         return res
           .status(403)
@@ -546,7 +545,7 @@ router.delete(
       const isSelf = req.params.userId === req.userId;
 
       if (!isSelf) {
-        const requesterRole = isGlobalAdmin(req.user) ? "admin" : getUserBoardRole(board, req.userId!);
+        const requesterRole = resolveBoardRole(board, req.user, req.userId);
         if (requesterRole !== "admin") {
           return res
             .status(403)
