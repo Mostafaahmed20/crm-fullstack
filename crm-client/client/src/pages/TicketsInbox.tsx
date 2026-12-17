@@ -447,6 +447,8 @@ export default function TicketsInbox() {
     )));
   };
 
+  const [quickAddTone, setQuickAddTone] = useState<"success" | "error">("success");
+
   const handleQuickAdd = async () => {
     const raw = quickAddText.trim();
     if (!raw || quickAddSaving) return;
@@ -454,6 +456,7 @@ export default function TicketsInbox() {
     const boardId = getDefaultBoardId(boardCatalog, boardFilter !== "all" ? boardFilter : undefined);
     const listId = getDefaultListId(boardCatalog, boardId);
     if (!boardId || !listId) {
+      setQuickAddTone("error");
       setQuickAddMessage("Add a board and a list first, then try again.");
       return;
     }
@@ -473,10 +476,12 @@ export default function TicketsInbox() {
       });
       await loadTickets();
       setQuickAddText("");
+      setQuickAddTone("success");
       setQuickAddMessage("تمت إضافة الكارت");
       window.setTimeout(() => setQuickAddMessage(""), 4000);
     } catch (error) {
-      setQuickAddMessage("Could not add the card. Try again.");
+      setQuickAddTone("error");
+      setQuickAddMessage(error instanceof Error ? `Could not add the card: ${error.message}` : "Could not add the card. Try again.");
     } finally {
       setQuickAddSaving(false);
     }
@@ -816,7 +821,7 @@ export default function TicketsInbox() {
               className="min-h-[64px] rounded-2xl border-[#D9E5F4] bg-white text-sm shadow-none"
             />
             <div className="flex items-center justify-between gap-3">
-              <div className="text-xs text-[#0F8A5F]">{quickAddMessage}</div>
+              <div className={`text-xs ${quickAddTone === "error" ? "text-[#C0362C]" : "text-[#0F8A5F]"}`}>{quickAddMessage}</div>
               <Button
                 size="sm"
                 onClick={() => void handleQuickAdd()}

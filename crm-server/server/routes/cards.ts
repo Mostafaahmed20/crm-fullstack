@@ -151,7 +151,9 @@ async function generateCaseReference(): Promise<string> {
 }
 
 // POST /api/boards/:boardId/lists/:listId/cards - Create a card
-router.post("/", boardAuth("guest"), async (req: BoardAuthRequest, res: Response) => {
+// Anyone signed in may open a case on a board they can see; the person who opens it owns it, so the
+// edit rules stay the same as everywhere else (owner, the people they add, an admin).
+router.post("/", boardAuth(), async (req: BoardAuthRequest, res: Response) => {
   try {
     const listId = req.params.listId as string;
     const boardId = req.params.boardId as string;
