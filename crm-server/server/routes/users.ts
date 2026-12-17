@@ -143,7 +143,10 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
       ...(isFirstAccount ? { role: "admin" } : {}),
       workflowRoles: ["sales"],
       authProvider: "local",
-      emailVerified: true,
+      // Stored as unverified: no verification mail is sent, and the on/off switch below is what an
+      // administrator owns. Nothing else gates sign-in, so flipping isActive in the database is
+      // enough to let the account in.
+      emailVerified: false,
       isActive: isFirstAccount,
     });
     await user.save();
