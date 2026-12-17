@@ -105,6 +105,8 @@ export default function BoardView() {
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [showSettingsDialog, setShowSettingsDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  // Deleting a list takes its cases with it, so it asks first like the board does.
+  const [listPendingDelete, setListPendingDelete] = useState<{ id: string; title: string } | null>(null);
   const [showActivity, setShowActivity] = useState(false);
   const [showChat, setShowChat] = useState(false);
   const [showArchivedDialog, setShowArchivedDialog] = useState(false);
@@ -1769,7 +1771,7 @@ export default function BoardView() {
                   key={list._id}
                   list={list}
                   onAddCard={(title) => handleAddCard(list._id, title)}
-                  onDeleteList={() => handleDeleteList(list._id)}
+                  onDeleteList={() => setListPendingDelete({ id: list._id, title: list.title })}
                   onCardClick={(card) => handleCardClick(card, list._id)}
                   onUpdateTitle={(title) => handleUpdateListTitle(list._id, title)}
                   onViewActivity={openListActivity}
@@ -2252,6 +2254,31 @@ export default function BoardView() {
           onRoleChanged={(updatedBoard) => setBoard(updatedBoard)}
         />
       )}
+
+      {/* Delete List Confirmation Dialog */}
+      <AlertDialog open={Boolean(listPendingDelete)} onOpenChange={(open) => { if (!open) setListPendingDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this list?</AlertDialogTitle>
+            <AlertDialogDescription>
+              "{listPendingDelete?.title}" and every case inside it will be removed from the board. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep the list</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                const pending = listPendingDelete;
+                setListPendingDelete(null);
+                if (pending) void handleDeleteList(pending.id);
+              }}
+              className="bg-red-600 hover:bg-red-700 focus:ring-red-600"
+            >
+              Delete list
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Delete Board Confirmation Dialog */}
       <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
