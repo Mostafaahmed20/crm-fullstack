@@ -1,4 +1,6 @@
 import { Activity } from "../models/Activity.js";
+import { Board } from "../models/Board.js";
+import { Card } from "../models/Card.js";
 import { Notification } from "../models/Notification.js";
 import { User } from "../models/User.js";
 import { getSocketInstance } from "../socket.js";
@@ -14,6 +16,25 @@ type RecordActivityParams = {
   meta?: Record<string, unknown>;
   notifyMembers?: boolean;
 };
+
+
+/** Who is involved enough in a case to be told about it: the board's people and the case's own. */
+async function notificationAudience(boardId: string, cardId: string | undefined, actorId: string): Promise<string[]> {
+  const ids = new Set<string>();
+  const board = await Board.findById(boardId).select("owner members").lean() as any;
+  if (board?.owner) ids.add(String(board.owner));
+  for (const member of board?.members || []) {
+    if (member?.user) ids.add(String(member.user));
+  }
+  if (cardId) {
+    const card = await Card.findById(cardId).select("creator agent members").lean() as any;
+    if (card?.creator) ids.add(String(card.creator));
+    if (card?.agent) ids.add(String(card.agent));
+    for (const member of card?.members || []) ids.add(String(member));
+  }
+  ids.delete(String(actorId));
+  return Array.from(ids);
+}
 
 export async function recordActivity({
   boardId,
@@ -43,7 +64,11 @@ export async function recordActivity({
       const actor = activity.actor as any;
       const actorName = actor?.username || "Someone";
       const messageWithActor = `${actorName} ${message}`;
-      const recipients = await User.find({ _id: { $ne: actorId } }).select("_id");
+      // Only the people the work concerns hear about it. Every account in the CRM used to be
+      // notified of every board change, so an accountant had dozens of unread notes about other
+      // people's cases and the ones that mattered were lost in them.
+      const audience = await notificationAudience(boardId, cardId, actorId);
+      const recipients = audience.map((id) => ({ _id: id }));
 
       if (recipients.length > 0) {
         const notifications = recipients.map((user) => ({
