@@ -224,7 +224,11 @@ router.post("/google", googleRateLimit, async (req: Request, res: Response) => {
       return res.status(400).json({ message: "Google credential is required" });
     }
     if (!googleClient || !GOOGLE_CLIENT_ID) {
-      return res.status(500).json({ message: "Google login is not configured" });
+      // A deployment without Google sign-in is not a server fault the user can retry into.
+      return res.status(503).json({
+        message: "Google sign-in is not set up on this server. Sign in with your email and password.",
+        code: "GOOGLE_LOGIN_NOT_CONFIGURED",
+      });
     }
 
     let ticket;
