@@ -174,7 +174,9 @@ export async function ensureCustomerProfileForCard(card: CardLike, ownerId: stri
       language: "",
       bookingValue: "",
       location: "",
-      email,
+      // No address means no address: storing "" made two clients without an email collide on the
+      // (owner, email) index and turned Create sale into a failed request.
+      email: email || (undefined as unknown as string),
       decisionRole: "Decision Maker",
     });
   } catch (error: any) {

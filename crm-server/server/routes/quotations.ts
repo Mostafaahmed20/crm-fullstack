@@ -307,7 +307,6 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
     return res.status(500).json({
       message: "Unable to create sale from quotation",
       code: "SALE_CREATE_FAILED",
-      detail: String(error?.message || error || ""),
     });
   }
 });
