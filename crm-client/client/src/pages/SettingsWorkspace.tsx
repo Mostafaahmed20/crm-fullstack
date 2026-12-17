@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTheme } from "@/contexts/ThemeContext";
-import { getAppSettings, saveAppSettings } from "@/lib/appSettings";
+import { appSettingsApi, DEFAULT_CUSTOMER_RULES, type CustomerRules } from "@/shared/api/appSettings";
 import { API_URL, getAuthHeaders, handleResponse } from "@/shared/api/http";
 import { Input } from "@/components/ui/input";
 import { Moon, Settings, Sun } from "lucide-react";
@@ -15,7 +15,7 @@ export default function SettingsWorkspace() {
   const [, setLocation] = useLocation();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { theme, setTheme, toggleTheme, switchable } = useTheme();
-  const [settings, setSettings] = useState(() => getAppSettings());
+  const [settings, setSettings] = useState<{ customerRules: CustomerRules }>(() => ({ customerRules: DEFAULT_CUSTOMER_RULES }));
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -49,15 +49,12 @@ export default function SettingsWorkspace() {
     }
   };
 
-  const updateCustomerRules = (patch: Partial<typeof settings.customerRules>) => {
-    setSettings((prev) => {
-      const next = {
-        ...prev,
-        customerRules: { ...prev.customerRules, ...patch },
-      };
-      saveAppSettings(next);
-      return next;
-    });
+  const updateCustomerRules = (patch: Partial<CustomerRules>) => {
+    // Saved on the server by an administrator, not in this browser: the rules are the team's.
+    setSettings((prev) => ({ ...prev, customerRules: { ...prev.customerRules, ...patch } }));
+    void appSettingsApi.saveCustomerRules(patch)
+      .then((rules) => setSettings((prev) => ({ ...prev, customerRules: rules })))
+      .catch((error: any) => toast.error(error?.message || "Could not save the customer rules"));
   };
 
   useEffect(() => {
@@ -182,8 +179,9 @@ export default function SettingsWorkspace() {
                 type="button"
                 variant="outline"
                 onClick={() => {
-                  saveAppSettings(settings);
-                  toast.success("Customer rules saved");
+                  void appSettingsApi.saveCustomerRules(settings.customerRules)
+                    .then(() => toast.success("Customer rules saved"))
+                    .catch((error: any) => toast.error(error?.message || "Could not save the customer rules"));
                 }}
               >
                 Save

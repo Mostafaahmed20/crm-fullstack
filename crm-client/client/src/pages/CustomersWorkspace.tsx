@@ -12,7 +12,7 @@ import {
   CustomerTag,
   customerApi,
 } from "@/lib/api";
-import { getAppSettings } from "@/lib/appSettings";
+import { appSettingsApi, DEFAULT_CUSTOMER_RULES, type CustomerRules } from "@/shared/api/appSettings";
 import { countryFromPhone, dialCodeFromPhone } from "@/lib/phone";
 import { useAuth } from "@/contexts/AuthContext";
 import { Building2, Loader2, Plus, Search, Trash2, Users } from "lucide-react";
@@ -94,7 +94,15 @@ export default function CustomersWorkspace() {
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   const isAdminUser = String((user as any)?.role || "").toLowerCase() === "admin";
-  const customerRules = getAppSettings().customerRules;
+  // The rules are the team's, read from the server; the server is what enforces them.
+  const [customerRules, setCustomerRules] = useState<CustomerRules>(DEFAULT_CUSTOMER_RULES);
+  useEffect(() => {
+    let cancelled = false;
+    void appSettingsApi.getCustomerRules()
+      .then((rules) => { if (!cancelled) setCustomerRules(rules); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) setLocation("/login");

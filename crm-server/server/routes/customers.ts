@@ -10,6 +10,7 @@ import {
 } from "../middleware/auth.js";
 import { User } from "../models/User.js";
 import { normalizeUserRole } from "../lib/accessControl.js";
+import { getCustomerRules } from "../models/AppSetting.js";
 
 const router = Router();
 
@@ -141,13 +142,18 @@ router.post("/", async (req: AuthRequest, res: Response) => {
       email: normalizedEmail,
       phone,
     });
-    if (duplicate) {
+    const rules = await getCustomerRules();
+    if (duplicate && rules.duplicateMode === "block") {
       return res.status(409).json({
         message: duplicateMessage(duplicate.field),
         code: duplicate.field === "phone" ? "CUSTOMER_PHONE_DUPLICATE" : "CUSTOMER_DUPLICATE",
         ...(duplicate.field === "phone" && "id" in duplicate ? { existingCustomerId: (duplicate as any).id } : {}),
       });
     }
+    // "warn" keeps the duplicate but says so, so the team can merge the two later.
+    const warnings = duplicate
+      ? [{ field: duplicate.field, message: duplicateMessage(duplicate.field), ...(("id" in duplicate) ? { existingCustomerId: (duplicate as any).id } : {}) }]
+      : [];
 
     const customer = new CustomerProfile({
       owner: req.userId,
@@ -163,7 +169,7 @@ router.post("/", async (req: AuthRequest, res: Response) => {
     });
 
     await customer.save();
-    res.status(201).json(customer);
+    res.status(201).json(warnings.length ? { ...customer.toJSON(), warnings } : customer);
   } catch (error: any) {
     if (error?.code === 11000) {
       const key = Object.keys(error?.keyPattern || {})[0];
@@ -186,6 +192,13 @@ router.post("/", async (req: AuthRequest, res: Response) => {
 router.patch("/:id", async (req: AuthRequest, res: Response) => {
   try {
     const admin = await isAdminUser(req.userId);
+    const rules = await getCustomerRules();
+    if (rules.adminOnlyEdit && !admin) {
+      return res.status(403).json({
+        message: "Only an administrator can edit client profiles.",
+        code: "CUSTOMER_ADMIN_ONLY",
+      });
+    }
     const customer = await CustomerProfile.findOne(
       admin ? { _id: req.params.id } : { _id: req.params.id, owner: req.userId }
     );
@@ -293,8 +306,16 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
 // DELETE /api/customers/:id - Remove current user's customer profile
 router.delete("/:id", async (req: AuthRequest, res: Response) => {
   try {
-    // Whoever created a client can delete it; an admin can delete any client on the team.
+    // Whoever created a client can delete it; an admin can delete any client on the team, and the
+    // team's rules can keep deletion to administrators only.
     const admin = await isAdminUser(req.userId);
+    const rules = await getCustomerRules();
+    if (rules.adminOnlyDelete && !admin) {
+      return res.status(403).json({
+        message: "Only an administrator can delete client profiles.",
+        code: "CUSTOMER_ADMIN_ONLY",
+      });
+    }
     const deleted = await CustomerProfile.findOneAndDelete(
       admin ? { _id: req.params.id } : { _id: req.params.id, owner: req.userId }
     );

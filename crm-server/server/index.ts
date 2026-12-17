@@ -23,6 +23,7 @@ import analyticsDashboardRoutes from "./routes/analyticsDashboard.js";
 import adminTicketsRoutes from "./routes/adminTickets.js";
 import adminReportsRoutes from "./routes/adminReports.js";
 import auditRoutes from "./routes/audit.js";
+import appSettingsRoutes from "./routes/appSettings.js";
 import dailyOpsRoutes from "./routes/dailyOps.js";
 import quotationRoutes from "./routes/quotations.js";
 import travelServiceRoutes from "./modules/travel-services/travelServices.routes.js";
@@ -140,6 +141,7 @@ async function startServer() {
   app.use("/api/admin/tickets", adminTicketsRoutes);
   app.use("/api/admin/reports", adminReportsRoutes);
   app.use("/api/audit", auditRoutes);
+  app.use("/api/settings", appSettingsRoutes);
   app.use("/api/daily-ops", dailyOpsRoutes);
   app.use("/api/boards/:boardId/requests", quotationRoutes);
   app.use("/api/boards/:boardId/requests", travelServiceRoutes);
