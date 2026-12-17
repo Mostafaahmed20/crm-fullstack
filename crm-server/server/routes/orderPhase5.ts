@@ -7,6 +7,7 @@ import { OrderFulfillment } from "../models/OrderFulfillment.js";
 import { OrderPayment, calculateOrderPaymentTotals } from "../models/OrderPayment.js";
 import { OrderAmendment } from "../models/OrderAmendment.js";
 import { Card } from "../models/Card.js";
+import { CARD_READ_ONLY_MESSAGE, canEditCard } from "../lib/cardAccess.js";
 import { deriveSalesStageFromOrder, getAccountingReadiness, isAccountingLocked, reopenOrderStatusForAmendment } from "../lib/accountingReadiness.js";
 import { writeAuditEvent } from "../lib/audit.js";
 import { getSocketInstance } from "../socket.js";
@@ -138,6 +139,15 @@ router.post("/:orderId/accounting/handoff", requireWorkflowRole("sales"), async 
   if (order.accountingStatus !== "not_ready") {
     return res.status(409).json({ message: `Order is already ${order.accountingStatus} in accounting` });
   }
+  // Handing the sale over is a change to the case it came from, so the case's editor decides it.
+  // The accountant's own steps (receive, close) stay with accounting: that is their job, not an edit.
+  if (order.sourceCardId) {
+    const sourceCard = await Card.findById(order.sourceCardId);
+    if (sourceCard && !canEditCard(sourceCard, { id: String(req.userId || ""), role: (req as any).user?.role })) {
+      return res.status(403).json({ message: CARD_READ_ONLY_MESSAGE, code: "CARD_READ_ONLY" });
+    }
+  }
+
   const readiness = await accountingReadinessForOrder(order);
   if (!readiness.ready) {
     return res.status(409).json({ message: "Complete the accounting checklist first", code: "ACCOUNTING_NOT_READY", blockers: readiness.blockers });

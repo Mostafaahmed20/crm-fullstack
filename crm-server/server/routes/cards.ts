@@ -11,6 +11,12 @@ import {
   getChangedDerivedCardFields,
 } from "../lib/cardDerivedFields.js";
 import { cardSaleSummary } from "../lib/cardSaleSummary.js";
+import {
+  CARD_READ_ONLY_MESSAGE,
+  canEditCard,
+  canManageCardAccess,
+  cardAccessPayload,
+} from "../lib/cardAccess.js";
 import { List } from "../models/List.js";
 import { Notification } from "../models/Notification.js";
 import { User } from "../models/User.js";
@@ -103,6 +109,19 @@ function validateStatusRequirements(
     }
   }
   return null;
+}
+
+/** A case everyone can read, but only its owner, the people they add, and an admin may change. */
+function denyReadOnly(res: Response) {
+  return res.status(403).json({ message: CARD_READ_ONLY_MESSAGE, code: "CARD_READ_ONLY" });
+}
+
+function actorOf(req: BoardAuthRequest) {
+  return { id: String(req.userId || ""), role: req.user?.role };
+}
+
+function mayEditCard(req: BoardAuthRequest, card: any): boolean {
+  return canEditCard(card, actorOf(req));
 }
 
 function escapeRegExp(input: string): string {
@@ -267,9 +286,76 @@ router.get("/:cardId", boardAuth(), async (req: BoardAuthRequest, res: Response)
       return res.status(404).json({ message: "Card not found" });
     }
 
-    res.json({ ...card.toObject(), sale: await cardSaleSummary(card) });
+    res.json({
+      ...card.toObject(),
+      sale: await cardSaleSummary(card),
+      access: cardAccessPayload(card, actorOf(req)),
+    });
   } catch (error) {
     console.error("Get card error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+/**
+ * Give or take away one person's right to edit this case.
+ *
+ * Only the owner (or an admin) decides, and the change is audited both ways: a case that silently
+ * gained an editor is as bad as one that silently lost one.
+ */
+router.put("/:cardId/editors", boardAuth("guest"), async (req: BoardAuthRequest, res: Response) => {
+  try {
+    const card = await Card.findById(req.params.cardId);
+    if (!card) return res.status(404).json({ message: "Card not found" });
+
+    if (!canManageCardAccess(card, actorOf(req))) {
+      return res.status(403).json({
+        message: "Only the case owner can change who may edit it.",
+        code: "CARD_ACCESS_MANAGER_ONLY",
+      });
+    }
+
+    const userId = String(req.body?.userId || "").trim();
+    const action = String(req.body?.action || "add").trim().toLowerCase();
+    if (!userId || !["add", "remove"].includes(action)) {
+      return res.status(400).json({ message: "userId and action (add or remove) are required" });
+    }
+    if (action === "remove" && (String(card.creator || "") === userId || String(card.agent || "") === userId)) {
+      return res.status(400).json({
+        message: "The case owner always keeps edit rights. Move the case to someone else first.",
+        code: "CARD_ACCESS_OWNER",
+      });
+    }
+
+    const target = await User.findById(userId).select("username email");
+    if (!target) return res.status(404).json({ message: "User not found" });
+
+    const existing = (card.editors || []).find((entry: any) => String(entry.user) === userId);
+    if (action === "add" && !existing) {
+      card.editors = [...(card.editors || []), { user: target._id, grantedBy: req.userId, grantedAt: new Date() }] as any;
+      await card.save();
+    } else if (action === "remove" && existing) {
+      card.editors = (card.editors || []).filter((entry: any) => String(entry.user) !== userId) as any;
+      await card.save();
+    }
+
+    await writeAuditEvent({
+      req,
+      action: action === "add" ? "card.edit_access_granted" : "card.edit_access_revoked",
+      message: `${String(req.user?.username || "Someone")} ${action === "add" ? "gave" : "took back"} edit rights on "${card.title}" ${action === "add" ? "to" : "from"} ${(target as any).username || (target as any).email}`,
+      category: "access",
+      target: { id: card._id, type: "card", label: card.title },
+      meta: { userId, action },
+    });
+
+    const fresh = await Card.findById(card._id);
+    res.json({
+      message: action === "add" ? "Edit access granted" : "Edit access removed",
+      editors: (fresh?.editors || []).map((entry: any) => String(entry.user)),
+      access: cardAccessPayload(fresh, actorOf(req)),
+    });
+  } catch (error) {
+    console.error("Update card editors error:", error);
     res.status(500).json({ message: "Server error" });
   }
 });
@@ -283,6 +369,8 @@ router.patch("/:cardId", boardAuth("guest"), async (req: BoardAuthRequest, res: 
     if (!existingCard) {
       return res.status(404).json({ message: "Card not found" });
     }
+
+    if (!mayEditCard(req, existingCard)) return denyReadOnly(res);
 
     // Guest role check: can only edit cards they're assigned to
     if (req.boardRole === "guest") {
@@ -723,6 +811,9 @@ router.post("/reorder", boardAuth("member"), async (req: BoardAuthRequest, res: 
       return res.status(404).json({ message: "Card not found" });
     }
 
+    // Moving a case between lists is an edit of that case.
+    if (!mayEditCard(req, card)) return denyReadOnly(res);
+
     const oldListId = card.list.toString();
     const targetListId = newListId || oldListId;
 
@@ -891,6 +982,8 @@ router.post("/:cardId/comments", boardAuth("guest"), async (req: BoardAuthReques
       return res.status(404).json({ message: "Card not found" });
     }
 
+    if (!mayEditCard(req, card)) return denyReadOnly(res);
+
     card.comments.push({
       text,
       author: req.userId as any,
@@ -1038,6 +1131,8 @@ router.patch("/:cardId/comments/:commentId", boardAuth("guest"), async (req: Boa
       return res.status(404).json({ message: "Card not found" });
     }
 
+    if (!mayEditCard(req, card)) return denyReadOnly(res);
+
     const comment = (card.comments as any).id(req.params.commentId);
     if (!comment) {
       return res.status(404).json({ message: "Comment not found" });
@@ -1085,6 +1180,8 @@ router.delete("/:cardId/comments/:commentId", boardAuth("guest"), async (req: Bo
     if (!card) {
       return res.status(404).json({ message: "Card not found" });
     }
+
+    if (!mayEditCard(req, card)) return denyReadOnly(res);
 
     const comment = (card.comments as any).id(req.params.commentId);
     if (!comment) {
@@ -1145,6 +1242,11 @@ router.post(
         return res.status(404).json({ message: "Card not found" });
       }
 
+      if (!mayEditCard(req, card)) {
+        safeUnlink(req.file.path);
+        return denyReadOnly(res);
+      }
+
       let attachmentUrl = `/uploads/${req.file.filename}`;
       let cloudinaryPublicId = "";
       let cloudinaryResourceType = "";
@@ -1202,6 +1304,8 @@ router.delete(
       if (!card) {
         return res.status(404).json({ message: "Card not found" });
       }
+
+      if (!mayEditCard(req, card)) return denyReadOnly(res);
 
       const attachment = (card.attachments as any).id(req.params.attachmentId);
       if (!attachment) {

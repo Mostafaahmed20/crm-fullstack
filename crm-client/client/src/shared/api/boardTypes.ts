@@ -102,6 +102,9 @@ export type Card = {
   arrivalDate?: string;
   /** The sale's money, read from the order. The card keeps none of it. */
   sale?: CardSaleSummary | null;
+  /** Everyone can read a case; only its owner, the people they add, and an admin may change it. */
+  access?: { canEdit: boolean; canManageAccess: boolean; isOwner: boolean };
+  editors?: Array<{ user: string } | string>;
   type?: string;
   status?: string;
   priority?: string;

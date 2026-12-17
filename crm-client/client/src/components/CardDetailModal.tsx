@@ -60,6 +60,15 @@ import { buildCaseDetailsPayload } from "@/features/cases/caseDetailsPayload";
 import { OrderCoveringSummary } from "@/features/orders/OrderCoveringSummary";
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || "";
+const API_URL = API_BASE_URL;
+
+function getAuthHeaders(): HeadersInit {
+  const token = localStorage.getItem("token");
+  return {
+    "Content-Type": "application/json",
+    ...(token && { Authorization: `Bearer ${token}` }),
+  };
+}
 
 function resolveAttachmentUrl(url?: string) {
   const raw = String(url || "").trim();
@@ -198,6 +207,48 @@ export function CardDetailModal({
   const [checklists, setChecklists] = useState<Checklist[]>([]);
   const [cover, setCover] = useState("");
   const [isEditingTitle, setIsEditingTitle] = useState(false);
+  // Reading a case is open to the whole team; changing it belongs to its owner and whoever they add.
+  const readOnly = Boolean(card && card.access && !card.access.canEdit);
+  const canManageAccess = Boolean(card?.access?.canManageAccess);
+  const [editors, setEditors] = useState<string[]>([]);
+  const [accessDirectory, setAccessDirectory] = useState<Array<{ _id: string; username?: string; email?: string }>>([]);
+  const [accessPick, setAccessPick] = useState("");
+  const [accessBusy, setAccessBusy] = useState(false);
+
+  useEffect(() => {
+    if (!card) return;
+    setEditors(((card.editors || []) as any[]).map((entry) => String(entry?.user || entry)));
+  }, [card?._id, card?.editors]);
+
+  useEffect(() => {
+    if (!isOpen || !canManageAccess) return;
+    let active = true;
+    fetch(`${API_URL}/api/users/directory`, { headers: getAuthHeaders() })
+      .then((response) => (response.ok ? response.json() : Promise.reject(new Error("Could not load teammates"))))
+      .then((data) => { if (active) setAccessDirectory(Array.isArray(data?.users) ? data.users : []); })
+      .catch(() => { if (active) setAccessDirectory([]); });
+    return () => { active = false; };
+  }, [isOpen, canManageAccess]);
+
+  const changeEditor = async (userId: string, action: "add" | "remove") => {
+    if (!card || !boardId || !currentListId) return;
+    setAccessBusy(true);
+    try {
+      const response = await fetch(
+        `${API_URL}/api/boards/${boardId}/lists/${currentListId}/cards/${card._id}/editors`,
+        { method: "PUT", headers: getAuthHeaders(), body: JSON.stringify({ userId, action }) }
+      );
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data?.message || "Could not change the access");
+      setEditors(Array.isArray(data?.editors) ? data.editors.map(String) : []);
+      setAccessPick("");
+      toast.success(action === "add" ? "Edit access granted" : "Edit access removed");
+    } catch (error: any) {
+      toast.error(error?.message || "Could not change the access");
+    } finally {
+      setAccessBusy(false);
+    }
+  };
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [showLabelPicker, setShowLabelPicker] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -1035,7 +1086,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
                             "-mx-2 rounded-2xl px-3 py-2 text-xl font-semibold tracking-tight text-[#0F172A] sm:text-2xl",
                             canEditCard(userRole) && "cursor-pointer hover:bg-white/80"
                           )}
-                          onClick={() => canEditCard(userRole) && setIsEditingTitle(true)}
+                          onClick={() => !readOnly && canEditCard(userRole) && setIsEditingTitle(true)}
                         >
                           {cardDisplayTitle(card as any)}
                         </h2>
@@ -1046,6 +1097,63 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
                           <span className="text-[#829AB1]"> · request: {card.title}</span>
                         ) : null}
                       </p>
+                      {readOnly && (
+                        <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                          قراءة فقط — الصلاحية عند صاحب الكيس
+                        </div>
+                      )}
+                      {canManageAccess && (
+                        <div className="mt-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
+                          <div className="text-[11px] font-semibold text-[#334155]">Who can edit this case</div>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span className="rounded-full bg-[#EEF2FF] px-2 py-0.5 text-[11px] font-medium text-[#3730A3]">
+                              {currentUser?.username || "Owner"} (owner)
+                            </span>
+                            {editors.map((id) => {
+                              const person = accessDirectory.find((entry) => entry._id === id);
+                              return (
+                                <span key={id} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-700">
+                                  {person?.username || person?.email || id}
+                                  <button
+                                    type="button"
+                                    className="text-slate-400 hover:text-red-600"
+                                    disabled={accessBusy}
+                                    onClick={() => void changeEditor(id, "remove")}
+                                    title="Remove edit access"
+                                  >
+                                    ×
+                                  </button>
+                                </span>
+                              );
+                            })}
+                          </div>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <select
+                              value={accessPick}
+                              onChange={(event) => setAccessPick(event.target.value)}
+                              className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-700"
+                              aria-label="Teammate to allow editing"
+                            >
+                              <option value="">{accessDirectory.length ? "Give a teammate edit access" : "No teammates found"}</option>
+                              {accessDirectory
+                                .filter((entry) => !editors.includes(entry._id))
+                                .map((entry) => (
+                                  <option key={entry._id} value={entry._id}>{entry.username || entry.email}</option>
+                                ))}
+                            </select>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-8"
+                              disabled={!accessPick || accessBusy}
+                              onClick={() => void changeEditor(accessPick, "add")}
+                            >
+                              Allow
+                            </Button>
+                          </div>
+                        </div>
+                      )}
                       {card?.customerPhone ? (
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                           <span dir="ltr" className="rounded-full bg-[#F1F5F9] px-3 py-1 font-medium text-[#334155]">{card.customerPhone}</span>
@@ -1237,18 +1345,18 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
                 </div>
                 <div className="flex items-center gap-2">
                   {!hasBookingDetails && !isEditingTicketFields && (
-                    <Button size="sm" variant="outline" className="rounded-2xl" onClick={() => setIsEditingTicketFields(true)}>
+                    <Button size="sm" variant="outline" className="rounded-2xl" disabled={readOnly} onClick={() => setIsEditingTicketFields(true)}>
                       <Plus className="mr-1 h-4 w-4" />
                       Add
                     </Button>
                   )}
                   {hasBookingDetails && !isEditingTicketFields && (
                     <>
-                      <Button size="sm" variant="outline" className="rounded-2xl" onClick={() => setIsEditingTicketFields(true)}>
+                      <Button size="sm" variant="outline" className="rounded-2xl" disabled={readOnly} onClick={() => setIsEditingTicketFields(true)}>
                         Edit
                       </Button>
                       {userRole === "admin" && (
-                        <Button size="sm" variant="ghost" className="rounded-2xl text-red-600 hover:bg-red-50" onClick={handleDeleteTicketDetails}>
+                        <Button size="sm" variant="ghost" className="rounded-2xl text-red-600 hover:bg-red-50" disabled={readOnly} onClick={handleDeleteTicketDetails}>
                           Delete
                         </Button>
                       )}
@@ -1574,7 +1682,7 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
               ) : (
                 <div
                   className={`ml-8 p-3 bg-slate-100 rounded min-h-[60px] text-sm text-[#0F172A] ${canEditCard(userRole) ? 'cursor-pointer hover:bg-slate-200' : ''}`}
-                  onClick={() => canEditCard(userRole) && setIsEditingDescription(true)}
+                  onClick={() => !readOnly && canEditCard(userRole) && setIsEditingDescription(true)}
                 >
                   {description || (canEditCard(userRole) ? "Add a more detailed description..." : "No description")}
                 </div>
@@ -1762,7 +1870,9 @@ const commentRef = useRef<HTMLTextAreaElement>(null);
                     <div className="flex-1">
                     <Textarea
                       ref={commentRef}
-                      placeholder="Write a comment..."
+                      placeholder={readOnly ? "Read only" : "Write a comment..."}
+                      readOnly={readOnly}
+                      disabled={readOnly}
                       value={commentText}
                       onChange={handleCommentChange}
                       className="min-h-[60px] text-sm bg-white border-[#E2E8F0] focus:border-[#6366F1]"

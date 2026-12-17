@@ -7,6 +7,7 @@ import { getSocketInstance } from "../socket.js";
 import { recordActivity } from "../lib/activity.js";
 import { getAttachmentDownloadUrl } from "../lib/cloudinary.js";
 import { cardSaleSummaries } from "../lib/cardSaleSummary.js";
+import { cardAccessPayload } from "../lib/cardAccess.js";
 
 const router = Router({ mergeParams: true });
 
@@ -41,6 +42,8 @@ router.get("/", boardAuth(), async (req: BoardAuthRequest, res: Response) => {
               : attachment
           );
           serialized.sale = saleSummaries.get(String(card._id)) || null;
+          // Reading is open to everyone; editing is the owner's call, so the screen needs the flags.
+          serialized.access = cardAccessPayload(card as any, { id: String(req.userId || ""), role: req.user?.role });
           return serialized;
         });
 

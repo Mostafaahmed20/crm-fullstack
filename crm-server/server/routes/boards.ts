@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { Board, BOARD_ROLES } from "../models/Board.js";
 import { List } from "../models/List.js";
 import { Card } from "../models/Card.js";
+import { CARD_READ_ONLY_MESSAGE, canEditCard } from "../lib/cardAccess.js";
 import { User } from "../models/User.js";
 import { Notification } from "../models/Notification.js";
 import { AuthRequest, authMiddleware, requireVerifiedEmail } from "../middleware/auth.js";
@@ -166,6 +167,10 @@ router.patch("/:boardId/archived-cards/:cardId/restore", async (req: AuthRequest
       return res.status(404).json({ message: "Card not found" });
     }
 
+    if (!canEditCard(card, { id: String(req.userId || ""), role: (req as any).user?.role })) {
+      return res.status(403).json({ message: CARD_READ_ONLY_MESSAGE, code: "CARD_READ_ONLY" });
+    }
+
     const list = await List.findById(card.list).select("board");
     if (!list || list.board.toString() !== req.params.boardId) {
       return res.status(404).json({ message: "Card not found in this board" });
@@ -213,6 +218,10 @@ router.delete("/:boardId/archived-cards/:cardId", async (req: AuthRequest, res: 
     const card = await Card.findById(req.params.cardId);
     if (!card) {
       return res.status(404).json({ message: "Card not found" });
+    }
+
+    if (!canEditCard(card, { id: String(req.userId || ""), role: (req as any).user?.role })) {
+      return res.status(403).json({ message: CARD_READ_ONLY_MESSAGE, code: "CARD_READ_ONLY" });
     }
 
     const list = await List.findById(card.list).select("board");

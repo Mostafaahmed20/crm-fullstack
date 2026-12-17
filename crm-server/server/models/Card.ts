@@ -69,6 +69,15 @@ export interface ICard extends Document {
   accountingNotes?: string;
   /** Sale created from this request (set when an accepted quotation becomes an order). */
   orderId?: mongoose.Types.ObjectId | string | null;
+  /**
+   * People the case owner let edit this case. Everyone else can read it; editing stays with the
+   * creator, the agent, this list, and an admin.
+   */
+  editors?: {
+    user: mongoose.Types.ObjectId;
+    grantedBy?: mongoose.Types.ObjectId;
+    grantedAt?: Date;
+  }[];
   handoverStatus?: "Not set" | "Resolved in shift" | "Pending for next shift";
   handoverSummary?: string;
   handoverDone?: string;
@@ -236,6 +245,13 @@ const cardSchema = new mongoose.Schema<ICard>(
     accountingReference: { type: String, default: "" },
     accountingNotes: { type: String, default: "" },
     orderId: { type: mongoose.Schema.Types.ObjectId, ref: "Order", default: null, index: true },
+    editors: [
+      {
+        user: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+        grantedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        grantedAt: { type: Date, default: Date.now },
+      },
+    ],
     handoverStatus: {
       type: String,
       enum: ["Not set", "Resolved in shift", "Pending for next shift"],
