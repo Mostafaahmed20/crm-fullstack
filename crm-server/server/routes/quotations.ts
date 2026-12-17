@@ -269,6 +269,7 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
       orderNumber: await nextOrderNumber(),
       reservationRef: card.reservationRef,
       customerId: customer._id,
+      customerNameSnapshot: String((customer as any).customerName || (customer as any).agencyName || ""),
       ownerId: req.userId,
       currency: quotation.currency,
       status: "draft",

@@ -99,6 +99,7 @@ export interface IOrder extends Document {
   orderNumber: string;
   reservationRef?: string;
   customerId: mongoose.Types.ObjectId | string;
+  customerNameSnapshot?: string;
   branchId?: mongoose.Types.ObjectId | string;
   ownerId: mongoose.Types.ObjectId | string;
   currency: string;
@@ -271,6 +272,8 @@ const orderSchema = new mongoose.Schema<IOrder>(
     orderNumber: { type: String, required: true, unique: true, trim: true },
     reservationRef: { type: String, trim: true, default: undefined },
     customerId: { type: mongoose.Schema.Types.ObjectId, ref: "CustomerProfile", required: true, index: true },
+    /** The client name as it stood when the sale was recorded, so a deleted profile leaves no blank. */
+    customerNameSnapshot: { type: String, default: "" },
     branchId: { type: mongoose.Schema.Types.ObjectId, ref: "Branch", default: null },
     ownerId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     currency: { type: String, default: "USD", uppercase: true, trim: true },

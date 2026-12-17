@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useSearch } from "wouter";
 import SidebarRail from "@/components/SidebarRail";
 import { Button } from "@/components/ui/button";
+import { customerEmail, customerLabel as clientLabel } from "@/lib/customerLabel";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/contexts/AuthContext";
 import { canAccessAccounting } from "@/lib/authz";
@@ -392,16 +393,14 @@ export default function OrdersWorkspace() {
       String(order.balance),
       summary?.packageName || "",
       summary?.status || "",
-      typeof order.customerId === "string" ? order.customerId : (order.customerId.customerName || order.customerId.agencyName || order.customerId.email || ""),
+      clientLabel(order.customerId),
     ].some((value) => value.toLowerCase().includes(term));
   });
 
   const filteredSupplierPayables = supplierPayables.filter((payable) => {
     const term = search.trim().toLowerCase();
     if (!term) return true;
-    const customer = typeof payable.customer === "string"
-      ? payable.customer
-      : payable.customer.customerName || payable.customer.agencyName || payable.customer.email || payable.customer._id;
+    const customer = clientLabel(payable.customer);
     return [
       payable.orderNumber,
       payable.supplierName,
@@ -416,9 +415,7 @@ export default function OrdersWorkspace() {
   const selectedFulfillment = selectedOrder ? fulfillmentByOrder[selectedOrder._id] || [] : [];
   const selectedPayments = selectedOrder ? paymentsByOrder[selectedOrder._id] || [] : [];
   const selectedAmendments = selectedOrder ? amendmentsByOrder[selectedOrder._id] || [] : [];
-  const customerLabel = (customerId: Order["customerId"]) => typeof customerId === "string"
-    ? customerId
-    : customerId.customerName || customerId.agencyName || customerId.email || customerId._id;
+  const customerLabel = (customerId: Order["customerId"]) => clientLabel(customerId);
 
   const orderHeaders = () => {
     const token = localStorage.getItem("token");
@@ -1229,7 +1226,7 @@ export default function OrdersWorkspace() {
                         </td>
                         <td className="px-3 py-3">
                           <div className="font-medium text-slate-800">{customerLabel(order.customerId)}</div>
-                          {typeof order.customerId !== "string" && order.customerId.email && <div className="text-xs text-slate-500">{order.customerId.email}</div>}
+                          {customerEmail(order.customerId) && <div className="text-xs text-slate-500">{customerEmail(order.customerId)}</div>}
                         </td>
                         {activeView === "packages" && <td className="px-3 py-3">
                           {summary ? (

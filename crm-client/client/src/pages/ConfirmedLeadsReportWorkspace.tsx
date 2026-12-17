@@ -74,7 +74,7 @@ function flattenReport(rows: ConfirmedLeadReportRow[]) {
       const revenue = selling - net;
       output.push([
         lead._id, lead.title, formatDate(lead.createdAt), row.agent.username, row.agent.email || "", row.board?.title || "", row.list?.title || "",
-        row.customer.name || lead.requester || lead.agencyName || "", row.customer.agencyName || lead.agencyName || "", row.customer.phone || "", row.customer.email || "", row.customer.country || "", row.customer.location || "", lead.requester || "",
+        row.customer?.name || lead.requester || lead.agencyName || "", row.customer?.agencyName || lead.agencyName || "", row.customer?.phone || "", row.customer?.email || "", row.customer?.country || "", row.customer?.location || "", lead.requester || "",
         lead.source || "", lead.type || "", lead.salesStage || "", lead.status || "", lead.qualificationStatus || "", lead.leadNeed || "", lead.leadBudget || "", lead.travelDates || "", lead.destination || "",
         row.travelers.map((traveler) => `${traveler.firstName} ${traveler.lastName}`.trim()).join(" | "), row.travelers.map((traveler) => traveler.phone || "").filter(Boolean).join(" | "),
         service.type || "", service.title || "", service.supplierName || "", quantity, Number(service.netCost || 0), Number(service.sellingPrice || 0), net, selling, revenue, revenue / 1.15,
@@ -152,10 +152,10 @@ function ReportRow({ row }: { row: ConfirmedLeadReportRow }) {
             <section className="rounded-xl border border-slate-200 bg-white p-4">
               <h3 className="text-sm font-semibold text-slate-900">Lead and customer</h3>
               <dl className="mt-3 space-y-2 text-xs text-slate-600">
-                <div><dt className="inline font-semibold text-slate-800">Client: </dt><dd className="inline">{row.customer.name || lead.requester || "—"}</dd></div>
-                <div><dt className="inline font-semibold text-slate-800">Agency: </dt><dd className="inline">{row.customer.agencyName || lead.agencyName || "—"}</dd></div>
-                <div><dt className="inline font-semibold text-slate-800">Contact: </dt><dd className="inline">{row.customer.phone || "No phone"} · {row.customer.email || "No email"}</dd></div>
-                <div><dt className="inline font-semibold text-slate-800">Location: </dt><dd className="inline">{[row.customer.location, row.customer.country].filter(Boolean).join(", ") || "—"}</dd></div>
+                <div><dt className="inline font-semibold text-slate-800">Client: </dt><dd className="inline">{row.customer?.name || lead.requester || "—"}</dd></div>
+                <div><dt className="inline font-semibold text-slate-800">Agency: </dt><dd className="inline">{row.customer?.agencyName || lead.agencyName || "—"}</dd></div>
+                <div><dt className="inline font-semibold text-slate-800">Contact: </dt><dd className="inline">{row.customer?.phone || "No phone"} · {row.customer?.email || "No email"}</dd></div>
+                <div><dt className="inline font-semibold text-slate-800">Location: </dt><dd className="inline">{[row.customer?.location, row.customer?.country].filter(Boolean).join(", ") || "—"}</dd></div>
                 <div><dt className="inline font-semibold text-slate-800">Need: </dt><dd className="inline">{lead.leadNeed || "—"}</dd></div>
                 <div><dt className="inline font-semibold text-slate-800">Destination / dates: </dt><dd className="inline">{lead.destination || "—"} / {lead.travelDates || "—"}</dd></div>
                 <div><dt className="inline font-semibold text-slate-800">Travelers: </dt><dd className="inline">{lead.travelerCount || 0}</dd></div>
@@ -370,7 +370,7 @@ export default function ConfirmedLeadsReportWorkspace() {
               {rows.flatMap((row, rowIndex) => {
                 const lead = row.lead;
                 const order = row.order || {};
-                const customerName = row.customer.name || row.customer.agencyName || lead.requester || lead.agencyName;
+                const customerName = row.customer?.name || row.customer?.agencyName || lead.requester || lead.agencyName;
                 const services = printableRows(row);
                 const guests = row.travelers.map((traveler) => `${traveler.firstName} ${traveler.lastName}`.trim()).filter(Boolean).join(", ");
                 return services.map((service, serviceIndex) => {
@@ -380,7 +380,7 @@ export default function ConfirmedLeadsReportWorkspace() {
                   return <tr key={`${lead._id}-${serviceIndex}`}>
                     <td>{serviceIndex === 0 ? rowIndex + 1 : `${rowIndex + 1}.${serviceIndex + 1}`}</td>
                     <td>{printableText(lead.bookingRef || order.orderNumber)}</td>
-                    <td>{printableText(customerName)}<br />{printableText(row.customer.phone)}</td>
+                    <td>{printableText(customerName)}<br />{printableText(row.customer?.phone)}</td>
                     <td>{printableText(lead.destination)}<br />{printableText(lead.travelDates || `${lead.checkInDate || ""} - ${lead.checkOutDate || ""}`)}</td>
                     <td>{printableText(guests, `${lead.travelerCount || 0} traveler(s)`)}</td>
                     <td>{printableText(service.title || service.type || lead.hotelName || lead.leadNeed)}</td>

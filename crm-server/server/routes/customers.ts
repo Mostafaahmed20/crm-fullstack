@@ -9,6 +9,7 @@ import {
   requireVerifiedEmail,
 } from "../middleware/auth.js";
 import { User } from "../models/User.js";
+import { Order } from "../models/Order.js";
 import { normalizeUserRole } from "../lib/accessControl.js";
 import { getCustomerRules } from "../models/AppSetting.js";
 
@@ -332,6 +333,16 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
 // DELETE /api/customers/:id - Remove current user's customer profile
 router.delete("/:id", async (req: AuthRequest, res: Response) => {
   try {
+    // A client a sale points at is part of the money record: deleting the profile would leave the
+    // sale without a name, so the sale keeps its client.
+    const linkedOrders = await Order.countDocuments({ customerId: req.params.id });
+    if (linkedOrders > 0) {
+      return res.status(409).json({
+        message: `This client is on ${linkedOrders === 1 ? "a sale" : `${linkedOrders} sales`}. A sale keeps its client; edit the profile instead of deleting it.`,
+        code: "CUSTOMER_HAS_SALES",
+      });
+    }
+
     // Whoever created a client can delete it; an admin can delete any client on the team, and the
     // team's rules can keep deletion to administrators only.
     const admin = await isAdminUser(req.userId);

@@ -7,6 +7,7 @@ import { isAccountingLocked } from "../lib/accountingReadiness.js";
 import { writeAuditEvent } from "../lib/audit.js";
 
 import { findAccessibleOrder, getAccessibleOrderFilter, orderActor } from "../lib/orderAccess.js";
+import { safeOrderCustomer, withSafeCustomer } from "../lib/orderCustomer.js";
 import { describeLedgerDerivedOrderFields, getLedgerDerivedOrderFields } from "../lib/orderFinancialInput.js";
 import { getOrderPaymentState } from "../lib/orderPaymentState.js";
 import { nextOrderNumber, nextReservationReference } from "../models/Counter.js";
@@ -75,7 +76,7 @@ router.get("/", async (req: AuthRequest, res: Response) => {
     const payments = paymentsByOrder.get(String(order._id)) || [];
     const totals = calculateOrderPaymentTotals(payments);
     return {
-      ...order.toObject(),
+      ...withSafeCustomer(order.toObject()),
       paymentSummary: { paid: totals.paid, refunded: totals.refunded, pending: totals.pending, hasPayments: payments.length > 0 },
       // The payment state is derived on every read, so it can never disagree with the payments.
       payment: getOrderPaymentState(order, payments),
@@ -120,7 +121,7 @@ router.get("/supplier-payables", async (req: AuthRequest, res: Response) => {
       fulfillmentId: fulfillment._id,
       orderId: order._id,
       orderNumber: order.orderNumber,
-      customer: order.customerId,
+      customer: safeOrderCustomer(order.customerId, (order as any).customerNameSnapshot),
       currency: fulfillment.supplierInvoiceCurrency || order.currency,
       supplierName: fulfillment.supplierName || "Supplier",
       invoiceReference: fulfillment.supplierInvoiceReference || "",
@@ -197,7 +198,7 @@ router.get("/:id", async (req: AuthRequest, res: Response) => {
   await order.populate("customerId", "customerName agencyName email");
   const payments = await OrderPayment.find({ orderId: order._id }).select("amount status").lean();
   res.json({
-    ...order.toObject(),
+    ...withSafeCustomer(order.toObject()),
     payment: getOrderPaymentState(order, payments.map((payment) => ({ amount: Number(payment.amount || 0), status: String(payment.status || "pending") }))),
   });
 });
