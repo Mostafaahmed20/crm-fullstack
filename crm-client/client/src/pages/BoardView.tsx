@@ -138,11 +138,16 @@ export default function BoardView() {
   const [activeMentionIndex, setActiveMentionIndex] = useState(0);
   const chatInputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Get current user's role on this board
+  // Get current user's role on this board. A system admin works on every board, and so does the
+  // board's owner, whether or not the board happens to list them as a member.
   const getUserRole = (): BoardRole | undefined => {
     if (!board || !user) return undefined;
     const membership = board.members.find(m => m.user?._id === user._id);
-    return membership?.role;
+    if (membership?.role) return membership.role;
+    const ownerId = typeof board.owner === "string" ? board.owner : board.owner?._id;
+    if (ownerId && String(ownerId) === String(user._id)) return "admin";
+    if (String(user.role || "").trim().toLowerCase() === "admin") return "admin";
+    return undefined;
   };
 
   const userRole = getUserRole();
