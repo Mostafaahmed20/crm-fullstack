@@ -17,6 +17,7 @@ import {
   canManageCardAccess,
   cardAccessPayload,
 } from "../lib/cardAccess.js";
+import { syncCardState } from "../lib/cardState.js";
 import { List } from "../models/List.js";
 import { Notification } from "../models/Notification.js";
 import { User } from "../models/User.js";
@@ -426,6 +427,15 @@ router.patch("/:cardId", boardAuth(), async (req: BoardAuthRequest, res: Respons
       }
     }
 
+    // Keep the two state fields equal: the card form writes status, the list and counters read
+    // salesStage. A closed sale owns its stage, so its stage is left alone here.
+    const saleIsClosed = Boolean(linkedOrder && isSaleFinanciallyClosed(linkedOrder));
+    const synced = syncCardState({ status: updateData.status, salesStage: updateData.salesStage });
+    if (synced.status !== undefined) updateData.status = synced.status;
+    if (synced.salesStage !== undefined && !(saleIsClosed && !Object.prototype.hasOwnProperty.call(updateData, "salesStage"))) {
+      updateData.salesStage = synced.salesStage;
+    }
+
     const previousStatus = existingCard.status || "New";
     const previousArchived = Boolean(existingCard.archived);
     const previousAgentId = existingCard.agent ? existingCard.agent.toString() : "";
@@ -561,6 +571,16 @@ router.patch("/:cardId", boardAuth(), async (req: BoardAuthRequest, res: Respons
     // silently, then crash the next card.save() (creating the sale) with a validation error.
     if (Object.prototype.hasOwnProperty.call(updateData, "followUpChannel") && !String(updateData.followUpChannel || "").trim()) {
       delete updateData.followUpChannel;
+    }
+
+    // The screen can send the populated agent or member back instead of its id; store the id.
+    if (updateData.agent && typeof updateData.agent === "object") {
+      updateData.agent = (updateData.agent as any)._id || null;
+    }
+    if (Array.isArray(updateData.members)) {
+      updateData.members = (updateData.members as any[])
+        .map((entry) => (entry && typeof entry === "object" ? entry._id : entry))
+        .filter(Boolean);
     }
 
     const card = await Card.findByIdAndUpdate(req.params.cardId, updateData, {
