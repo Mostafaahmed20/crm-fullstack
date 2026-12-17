@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { Board, BOARD_ROLES } from "../models/Board.js";
 import { List } from "../models/List.js";
 import { Card } from "../models/Card.js";
+import { Order } from "../models/Order.js";
 import { CARD_READ_ONLY_MESSAGE, canEditCard } from "../lib/cardAccess.js";
 import { User } from "../models/User.js";
 import { Notification } from "../models/Notification.js";
@@ -356,6 +357,29 @@ router.delete("/:id", async (req: AuthRequest, res: Response) => {
       return res
         .status(403)
         .json({ message: "Only admins can delete this board" });
+    }
+
+    // Money outlives a board: deleting one would take its sales and payments with it, so a board
+    // that holds any is archived instead.
+    const boardLists = await List.find({ board: board._id }).select("_id").lean();
+    const boardCards = boardLists.length
+      ? await Card.find({ list: { $in: boardLists.map((list) => list._id) } }).select("_id orderId").lean()
+      : [];
+    const cardIds = boardCards.map((card) => card._id);
+    const linkedOrders = await Order.find({
+      $or: [
+        { sourceBoardId: board._id },
+        { sourceCardId: { $in: cardIds } },
+        ...(cardIds.length ? [{ _id: { $in: boardCards.map((card: any) => card.orderId).filter(Boolean) } }] : []),
+      ],
+    }).select("orderNumber").limit(5).lean();
+
+    if (linkedOrders.length) {
+      return res.status(409).json({
+        message: `This board holds ${linkedOrders.length === 1 ? "a sale" : "sales"} (${linkedOrders.map((order: any) => order.orderNumber).join(", ")}). Archive the board instead of deleting it, so the money record stays.`,
+        code: "BOARD_HAS_SALES",
+        orders: linkedOrders.map((order: any) => order.orderNumber),
+      });
     }
 
     await recordActivity({

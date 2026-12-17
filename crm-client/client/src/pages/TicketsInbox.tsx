@@ -716,6 +716,39 @@ export default function TicketsInbox() {
     }
   };
 
+  // Changing a property saves it: a change that sits behind a button at the bottom of the panel was
+  // easy to lose, and the case then read the old value everywhere else.
+  const [propertiesSavedAt, setPropertiesSavedAt] = useState<number | null>(null);
+  const saveProperties = async (overrides: Record<string, unknown> = {}) => {
+    if (!selectedTicket) return;
+    if (!canManageTicket(selectedTicket)) {
+      toast.error("You do not have permission on this case");
+      return;
+    }
+    try {
+      setIsSavingProperties(true);
+      const updated = await cardApi.update(
+        selectedTicket.board._id,
+        selectedTicket.list._id,
+        selectedTicket.card._id,
+        {
+          status: statusDraft,
+          priority: priorityDraft,
+          group: groupDraft,
+          type: typeDraft,
+          agent: agentDraft || null,
+          ...overrides,
+        }
+      ) as Card;
+      replaceLocalCard(selectedTicket.card._id, updated);
+      setPropertiesSavedAt(Date.now());
+    } catch (error) {
+      toast.error(error instanceof Error ? `Could not save: ${error.message}` : "Failed to update ticket");
+    } finally {
+      setIsSavingProperties(false);
+    }
+  };
+
   const handleSaveProperties = async () => {
     if (!selectedTicket || !propertiesDirty) return;
     if (!canManageTicket(selectedTicket)) {
@@ -925,9 +958,9 @@ export default function TicketsInbox() {
                 {restrictedSelectedCount > 0 ? ` (${restrictedSelectedCount} restricted by role)` : ""}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button size="sm" variant="outline" className="rounded-2xl border-[#C8DAF7] bg-white" onClick={() => user?._id && handleBulkAssignMember(user._id)} disabled={!selectedEligibleTickets.length}>
+                <Button size="sm" variant="outline" className="rounded-2xl border-[#C8DAF7] bg-white" onClick={() => user?._id && handleBulkAssignMember(user._id)} disabled={!selectedEligibleTickets.length} title="Add yourself to the selected cases">
                   <UserPlus className="mr-1 h-4 w-4" />
-                  Assign to me
+                  Add me to selected
                 </Button>
                 <select value={assignMemberUserId} onChange={(e) => setAssignMemberUserId(e.target.value)} className="h-10 rounded-2xl border border-[#C8DAF7] bg-white px-3 text-sm">
                   <option value="">Member...</option>
@@ -1256,26 +1289,26 @@ export default function TicketsInbox() {
                           <div className="mb-3 text-sm font-semibold text-[#102A43]">Properties</div>
                           <div className="space-y-4 rounded-[24px] border border-[#D9E5F4] bg-white p-4">
                             <PropertyField label="Type">
-                              <Input value={typeDraft} onChange={(e) => setTypeDraft(e.target.value)} className="h-11 rounded-2xl border-[#D9E5F4] bg-white px-4 shadow-none" />
+                              <Input value={typeDraft} onChange={(e) => setTypeDraft(e.target.value)} onBlur={() => void saveProperties({ type: typeDraft })} className="h-11 rounded-2xl border-[#D9E5F4] bg-white px-4 shadow-none" />
                             </PropertyField>
                             <PropertyField label="Status">
-                              <select value={statusDraft} onChange={(e) => setStatusDraft(e.target.value)} className="h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                              <select value={statusDraft} onChange={(e) => { setStatusDraft(e.target.value); void saveProperties({ status: e.target.value }); }} className="h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
                                 {TRAVEL_TICKET_STATUSES.map((option) => <option key={option} value={option}>{option}</option>)}
                               </select>
                             </PropertyField>
                             <PropertyField label="Priority">
-                              <select value={priorityDraft} onChange={(e) => setPriorityDraft(e.target.value)} className="h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                              <select value={priorityDraft} onChange={(e) => { setPriorityDraft(e.target.value); void saveProperties({ priority: e.target.value }); }} className="h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
                                 {PRIORITY_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
                               </select>
                             </PropertyField>
                             <PropertyField label="Group">
-                              <select value={groupDraft} onChange={(e) => setGroupDraft(e.target.value)} className="h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                              <select value={groupDraft} onChange={(e) => { setGroupDraft(e.target.value); void saveProperties({ group: e.target.value }); }} className="h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
                                 <option value="">No group</option>
                                 {groupOptions.map((option) => <option key={option} value={option}>{option}</option>)}
                               </select>
                             </PropertyField>
                             <PropertyField label="Agent">
-                              <select value={agentDraft} onChange={(e) => setAgentDraft(e.target.value)} className="h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
+                              <select value={agentDraft} onChange={(e) => { setAgentDraft(e.target.value); void saveProperties({ agent: e.target.value || null }); }} className="h-11 w-full rounded-2xl border border-[#D9E5F4] bg-white px-4 text-sm text-[#102A43]">
                                 <option value="">Unassigned</option>
                                 {propertyUsers.map((member) => <option key={member._id} value={member._id}>{member.username}</option>)}
                               </select>
@@ -1309,9 +1342,18 @@ export default function TicketsInbox() {
                       </div>
 
                       <div className="border-t border-[#D9E5F4] bg-white p-4">
+                        <div className={`mb-2 text-center text-xs ${propertiesDirty ? "text-[#B26B00]" : "text-[#0F8A5F]"}`}>
+                          {isSavingProperties
+                            ? "Saving..."
+                            : propertiesDirty
+                              ? "Unsaved changes - Save now"
+                              : propertiesSavedAt
+                                ? "All changes saved"
+                                : "Changes save as you pick them"}
+                        </div>
                         <Button onClick={handleSaveProperties} disabled={!propertiesDirty || isSavingProperties} className="h-12 w-full rounded-2xl bg-[#2063E9] text-white hover:bg-[#164FC0]">
                           {isSavingProperties ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                          Update
+                          Save now
                         </Button>
                       </div>
                     </div>

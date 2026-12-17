@@ -50,6 +50,9 @@ export function buildOrderAccessFilter(
   cardIds: unknown[] = [],
   pendingPaymentOrderIds: unknown[] = []
 ): Record<string, unknown> {
+  // The owner of the CRM sees every sale and every payment. Nobody else's reach changes: an
+  // employee still sees only the sales on their boards and the ones accounting was handed.
+  if (normalizeUserRole(actor.role) === "admin") return {};
   const clauses: Record<string, unknown>[] = [
     { ownerId: actor.id },
     { sourceBoardId: { $in: boardIds } },

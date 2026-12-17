@@ -227,10 +227,16 @@ router.post("/google", googleRateLimit, async (req: Request, res: Response) => {
       return res.status(500).json({ message: "Google login is not configured" });
     }
 
-    const ticket = await googleClient.verifyIdToken({
-      idToken,
-      audience: GOOGLE_CLIENT_ID,
-    });
+    let ticket;
+    try {
+      ticket = await googleClient.verifyIdToken({
+        idToken,
+        audience: GOOGLE_CLIENT_ID,
+      });
+    } catch {
+      // A token Google refuses is the caller's problem, not a server fault.
+      return res.status(401).json({ message: "Google sign-in failed. Try again.", code: "GOOGLE_TOKEN_INVALID" });
+    }
     const payload = ticket.getPayload();
     if (!payload?.email || !payload?.sub) {
       return res.status(400).json({ message: "Invalid Google token" });
