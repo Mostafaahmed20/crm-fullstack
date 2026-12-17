@@ -163,6 +163,32 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
   }
 });
 
+// GET /api/users/me - the caller's current access, so a granted department takes effect without a
+// fresh sign-in. The screen reads this on load instead of trusting what it stored at login.
+router.get("/me", authMiddleware, requireVerifiedEmail, async (req: AuthRequest, res: Response) => {
+  try {
+    const user = await User.findById(req.userId).select(
+      "_id username email role workflowRoles canViewAllAnalytics isActive mustChangePassword"
+    );
+    if (!user) return res.status(404).json({ message: "User not found" });
+    res.json({
+      user: {
+        _id: user._id,
+        username: user.username,
+        email: user.email,
+        role: normalizeUserRole(user.role),
+        workflowRoles: normalizeWorkflowRoles((user as any).workflowRoles, user.role),
+        canViewAllAnalytics: Boolean((user as any).canViewAllAnalytics),
+        isActive: (user as any).isActive !== false,
+        mustChangePassword: (user as any).mustChangePassword === true,
+      },
+    });
+  } catch (error) {
+    console.error("Read current user error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
 // POST /api/users/login
 router.post("/login", loginRateLimit, async (req: Request, res: Response) => {
   try {

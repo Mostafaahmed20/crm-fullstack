@@ -21,6 +21,6 @@ test("a sale with no remembered name still reads as a client", () => {
 });
 
 test("an order document is safe to read whole", () => {
-  const order = withSafeCustomer({ _id: "o1", customerId: null, customerNameSnapshot: "Noura" });
-  assert.equal((order.customerId as any).customerName, "Noura");
+  const order: any = withSafeCustomer({ _id: "o1", customerId: null, customerNameSnapshot: "Noura" });
+  assert.equal(order.customerId.customerName, "Noura");
 });

@@ -99,12 +99,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const storedToken = localStorage.getItem("token");
     const storedUser = localStorage.getItem("user");
-    
+
     if (storedToken && storedUser) {
       setToken(storedToken);
       setUser(JSON.parse(storedUser));
     }
     setIsLoading(false);
+
+    // A department (sales / operations / accounting) can be granted or taken away while the
+    // person stays signed in. Re-read the current access so a grant shows up on the next load
+    // instead of waiting for a fresh sign-in.
+    if (storedToken) {
+      void fetch(`${API_URL}/api/users/me`, { headers: { Authorization: `Bearer ${storedToken}` } })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (!data?.user) return;
+          setUser(data.user);
+          localStorage.setItem("user", JSON.stringify(data.user));
+        })
+        .catch(() => undefined);
+    }
   }, []);
 
   const login = async (email: string, password: string) => {
