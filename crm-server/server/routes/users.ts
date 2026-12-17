@@ -132,8 +132,10 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
     // Users page and hand out departments. So the first account owns the install.
     const isFirstAccount = (await User.estimatedDocumentCount()) === 0;
 
-    // No verification mail: the provider could not reach new signups, so an account is usable the
-    // moment it is created. An admin still decides whether it stays on, from the Users page.
+    // Signing up does not open the CRM. A new account starts switched off: an administrator has to
+    // switch it on from the Users page, so nobody on the internet can read boards, cases and client
+    // phone numbers just by creating an account. The first account owns a fresh install, so it
+    // starts switched on and can switch everyone else on.
     const user = new User({
       username: String(username).trim(),
       email: normalizedEmail,
@@ -142,12 +144,15 @@ router.post("/register", registerRateLimit, async (req: Request, res: Response) 
       workflowRoles: ["sales"],
       authProvider: "local",
       emailVerified: true,
-      isActive: true,
+      isActive: isFirstAccount,
     });
     await user.save();
 
     return res.status(201).json({
-      message: "Account created. You can sign in now.",
+      message: isFirstAccount
+        ? "Account created. You can sign in now."
+        : "Account created. An administrator has to switch it on before you can sign in.",
+      requiresActivation: !isFirstAccount,
     });
   } catch (error) {
     console.error("Register error:", error);

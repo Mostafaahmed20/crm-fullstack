@@ -35,8 +35,8 @@ export default function Register() {
 
     try {
       await register(username, email, password);
-      // No verification mail any more: the account works the moment it exists.
-      toast.success("Account created. You can sign in now.");
+      // A new account starts switched off: an administrator turns it on from the Users page.
+      toast.success("Account created. An administrator has to switch it on before you can sign in.");
       navigate("/login");
     } catch (error) {
       if (isAuthApiError(error)) {
