@@ -1,13 +1,14 @@
 import { Router, Response } from "express";
 import { authMiddleware, AuthRequest, requireVerifiedEmail } from "../middleware/auth.js";
 import { runDueDateReminderJobOnce } from "../jobs/dueDateReminders.js";
+import { requireGlobalAdmin } from "../middleware/globalAdmin.js";
 
 const router = Router();
 
 router.use(authMiddleware, requireVerifiedEmail);
 
 // POST /api/debug/run-reminders - trigger reminder job immediately
-router.post("/run-reminders", async (_req: AuthRequest, res: Response) => {
+router.post("/run-reminders", requireGlobalAdmin, async (_req: AuthRequest, res: Response) => {
   try {
     const result = await runDueDateReminderJobOnce();
     res.json({ ok: true, ...result });

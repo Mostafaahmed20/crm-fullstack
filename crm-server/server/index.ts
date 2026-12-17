@@ -107,7 +107,11 @@ async function startServer() {
         callback(null, true);
         return;
       }
-      callback(new Error("CORS blocked"));
+      // A foreign origin is a refusal, not a server fault: answer 403 instead of a 500.
+      const refusal = new Error("CORS blocked") as Error & { status?: number; statusCode?: number };
+      refusal.status = 403;
+      refusal.statusCode = 403;
+      callback(refusal);
     },
     credentials: true,
   };

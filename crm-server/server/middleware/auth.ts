@@ -55,7 +55,8 @@ export async function authMiddleware(
 }
 
 export function generateToken(userId: string): string {
-  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "30d" });
+  // A month-long session in localStorage was too much for a CRM holding client phone numbers.
+  return jwt.sign({ userId }, JWT_SECRET, { expiresIn: "7d" });
 }
 
 export async function requireVerifiedEmail(
