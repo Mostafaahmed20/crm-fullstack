@@ -184,6 +184,7 @@ router.patch("/:cardId/quotations/:quotationId", requireWorkflowRole("sales"), a
 });
 
 router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflowRole("sales"), async (req: BoardAuthRequest, res: Response) => {
+  try {
   const card = await getRequest(req.params.cardId, req.params.boardId);
   if (!card) return res.status(404).json({ message: "Travel request not found" });
 
@@ -300,6 +301,14 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
     }
     req.log?.error({ err: error }, "Failed to convert quotation to order");
     return res.status(500).json({ message: "Unable to create sale from quotation" });
+  }
+  } catch (error: any) {
+    req.log?.error({ err: error }, "Failed to read the request or quotation for a sale");
+    return res.status(500).json({
+      message: "Unable to create sale from quotation",
+      code: "SALE_CREATE_FAILED",
+      detail: String(error?.message || error || ""),
+    });
   }
 });
 

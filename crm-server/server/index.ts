@@ -5,6 +5,7 @@ import { createServer } from "http";
 import path from "path";
 import { fileURLToPath } from "url";
 import type { CorsOptions } from "cors";
+import mongoose from "mongoose";
 import { connectDB } from "./db.js";
 import { setupSocket, setSocketInstance } from "./socket.js";
 import userRoutes from "./routes/users.js";
@@ -182,6 +183,36 @@ async function startServer() {
     );
   });
 }
+
+// A single bad request must never take the whole CRM down: an unhandled rejection used to end the
+// process, so the browser saw "Failed to fetch" and everyone lost the app until it restarted.
+// Errors are recorded instead, so they can be read back from the server_errors collection.
+async function recordServerError(kind: string, error: unknown) {
+  const err = error as any;
+  logger.error({ err }, `[${kind}] ${String(err?.message || error || "")}`);
+  try {
+    const db = mongoose.connection.db;
+    if (!db) return;
+    await db.collection("server_errors").insertOne({
+      kind,
+      message: String(err?.message || error || ""),
+      stack: String(err?.stack || ""),
+      path: String(err?.path || ""),
+      method: String(err?.method || ""),
+      at: new Date(),
+    });
+  } catch {
+    // Recording is best effort; it must never be the reason a request fails.
+  }
+}
+
+process.on("unhandledRejection", (reason) => {
+  void recordServerError("unhandledRejection", reason);
+});
+
+process.on("uncaughtException", (error) => {
+  void recordServerError("uncaughtException", error);
+});
 
 startServer().catch((error) => {
   logger.fatal({ err: error }, "Failed to start server");
