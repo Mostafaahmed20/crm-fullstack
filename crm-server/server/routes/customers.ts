@@ -25,15 +25,21 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+function normalizePhoneDigits(value: unknown): string {
+  return String(value ?? "").replace(/[^0-9]/g, "");
+}
+
 async function findDuplicateCustomer({
   owner,
   agencyName,
   email,
+  phone,
   excludeId,
 }: {
   owner: string;
   agencyName?: string;
   email?: string;
+  phone?: string;
   excludeId?: string;
 }) {
   const base = excludeId ? { _id: { $ne: excludeId }, owner } : { owner };
@@ -58,20 +64,34 @@ async function findDuplicateCustomer({
     }
   }
 
+  // A phone number is how the team recognises a returning client, so a second profile on the same
+  // number is a mistake the person can fix, not a second client.
+  const digits = normalizePhoneDigits(phone);
+  if (digits.length >= 6) {
+    const sameOwner = await CustomerProfile.find({ ...base }).select("_id phone").lean();
+    const clash = sameOwner.find((entry: any) => normalizePhoneDigits(entry.phone) === digits);
+    if (clash) {
+      return { field: "phone" as const, id: String((clash as any)._id) };
+    }
+  }
+
   return null;
 }
 
-function duplicateMessage(field: "agencyName" | "email") {
-  return field === "agencyName"
-    ? "Agency name already exists"
-    : "Email already exists";
+function duplicateMessage(field: "agencyName" | "email" | "phone") {
+  if (field === "agencyName") return "Agency name already exists";
+  if (field === "phone") return "Another client already has this phone number";
+  return "Email already exists";
 }
 
-// GET /api/customers - List current user's customer profiles
+// GET /api/customers - Every client profile the team works with, newest first
 router.get("/", async (req: AuthRequest, res: Response) => {
   try {
-    const customers = await CustomerProfile.find({ owner: req.userId })
-      .sort({ createdAt: -1 });
+    // Clients belong to the team, not to whoever typed them in: a colleague has to find the number
+    // the client already gave someone else, otherwise the same client is created twice.
+    const customers = await CustomerProfile.find({})
+      .sort({ createdAt: -1 })
+      .limit(500);
 
     res.json(customers);
   } catch (error) {
@@ -119,9 +139,14 @@ router.post("/", async (req: AuthRequest, res: Response) => {
       owner: req.userId!,
       agencyName: normalizedAgencyName,
       email: normalizedEmail,
+      phone,
     });
     if (duplicate) {
-      return res.status(409).json({ message: duplicateMessage(duplicate.field) });
+      return res.status(409).json({
+        message: duplicateMessage(duplicate.field),
+        code: duplicate.field === "phone" ? "CUSTOMER_PHONE_DUPLICATE" : "CUSTOMER_DUPLICATE",
+        ...(duplicate.field === "phone" && "id" in duplicate ? { existingCustomerId: (duplicate as any).id } : {}),
+      });
     }
 
     const customer = new CustomerProfile({
@@ -160,14 +185,10 @@ router.post("/", async (req: AuthRequest, res: Response) => {
 // PATCH /api/customers/:id - Update current user's customer profile
 router.patch("/:id", async (req: AuthRequest, res: Response) => {
   try {
-    if (!(await isAdminUser(req.userId))) {
-      return res.status(403).json({ message: "Admin role required" });
-    }
-
-    const customer = await CustomerProfile.findOne({
-      _id: req.params.id,
-      owner: req.userId,
-    });
+    const admin = await isAdminUser(req.userId);
+    const customer = await CustomerProfile.findOne(
+      admin ? { _id: req.params.id } : { _id: req.params.id, owner: req.userId }
+    );
 
     if (!customer) {
       return res.status(404).json({ message: "Customer not found" });
@@ -187,13 +208,21 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
       decisionRole?: string;
     } = req.body || {};
 
-    if (agencyName !== undefined || customerName !== undefined) {
-      const nextName = String(customerName ?? agencyName ?? "").trim();
+    // The two names are separate on purpose: editing the contact name used to erase the agency
+    // name, and the agency is what the case and the quote show.
+    if (customerName !== undefined) {
+      const nextName = String(customerName).trim();
       if (!nextName) {
         return res.status(400).json({ message: "customerName cannot be empty" });
       }
-      customer.agencyName = nextName;
       customer.customerName = nextName;
+    }
+    if (agencyName !== undefined) {
+      const nextAgency = String(agencyName).trim();
+      if (!nextAgency) {
+        return res.status(400).json({ message: "agencyName cannot be empty" });
+      }
+      customer.agencyName = nextAgency;
     }
 
     if (location !== undefined) {
@@ -232,10 +261,15 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
       owner: req.userId!,
       agencyName: customer.agencyName,
       email: customer.email,
+      phone: customer.phone,
       excludeId: req.params.id,
     });
     if (duplicate) {
-      return res.status(409).json({ message: duplicateMessage(duplicate.field) });
+      return res.status(409).json({
+        message: duplicateMessage(duplicate.field),
+        code: duplicate.field === "phone" ? "CUSTOMER_PHONE_DUPLICATE" : "CUSTOMER_DUPLICATE",
+        ...(duplicate.field === "phone" && "id" in duplicate ? { existingCustomerId: (duplicate as any).id } : {}),
+      });
     }
 
     await customer.save();
@@ -259,14 +293,11 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
 // DELETE /api/customers/:id - Remove current user's customer profile
 router.delete("/:id", async (req: AuthRequest, res: Response) => {
   try {
-    if (!(await isAdminUser(req.userId))) {
-      return res.status(403).json({ message: "Admin role required" });
-    }
-
-    const deleted = await CustomerProfile.findOneAndDelete({
-      _id: req.params.id,
-      owner: req.userId,
-    });
+    // Whoever created a client can delete it; an admin can delete any client on the team.
+    const admin = await isAdminUser(req.userId);
+    const deleted = await CustomerProfile.findOneAndDelete(
+      admin ? { _id: req.params.id } : { _id: req.params.id, owner: req.userId }
+    );
 
     if (!deleted) {
       return res.status(404).json({ message: "Customer not found" });
