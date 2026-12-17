@@ -11,11 +11,14 @@ import { OrderTraveler } from "../models/OrderTraveler.js";
 import { ensureCustomerProfileForCard } from "../lib/customerProfile.js";
 import { TravelService } from "../models/TravelService.js";
 import { mergeQuotationAndServices } from "../lib/orderItemMerge.js";
+import { canEditCard } from "../lib/cardAccess.js";
 import { currencyFromServices, linesFromServices, priceIncomingLines, syncDraftLines } from "../lib/quotationDraft.js";
 import { nextOrderNumber, nextReservationReference } from "../models/Counter.js";
 
 const router = Router({ mergeParams: true });
-router.use(authMiddleware, requireVerifiedEmail, boardAuth("guest"));
+// Quoting is work on one case, so the case decides who may do it: its owner, the people the owner
+// added, and an admin. Board membership is not the gate here, reading the board still is.
+router.use(authMiddleware, requireVerifiedEmail, boardAuth());
 
 
 async function getRequest(cardId: string, boardId: string) {
@@ -108,6 +111,9 @@ router.get("/:cardId/quotations", async (req: BoardAuthRequest, res: Response) =
 router.post("/:cardId/quotations", requireWorkflowRole("sales"), async (req: BoardAuthRequest, res: Response) => {
   const card = await getRequest(req.params.cardId, req.params.boardId);
   if (!card) return res.status(404).json({ message: "Travel request not found" });
+  if (!canEditCard(card, req.user || { id: String(req.userId || "") })) {
+    return res.status(403).json({ message: "This case is read-only for you. Only its owner and the people they add can change it.", code: "CARD_READ_ONLY" });
+  }
   const services = await activeServices(card._id);
   const lines = priceIncomingLines(Array.isArray(req.body.lines) ? req.body.lines : [], services);
   const latest = await Quotation.findOne({ card: card._id }).sort({ version: -1 }).select("version");
@@ -134,6 +140,9 @@ router.post("/:cardId/quotations", requireWorkflowRole("sales"), async (req: Boa
 router.patch("/:cardId/quotations/:quotationId", requireWorkflowRole("sales"), async (req: BoardAuthRequest, res: Response) => {
   const card = await getRequest(req.params.cardId, req.params.boardId);
   if (!card) return res.status(404).json({ message: "Travel request not found" });
+  if (!canEditCard(card, req.user || { id: String(req.userId || "") })) {
+    return res.status(403).json({ message: "This case is read-only for you. Only its owner and the people they add can change it.", code: "CARD_READ_ONLY" });
+  }
   const quotation = await Quotation.findOne({ _id: req.params.quotationId, card: card._id });
   if (!quotation) return res.status(404).json({ message: "Quotation not found" });
 
@@ -187,6 +196,9 @@ router.post("/:cardId/quotations/:quotationId/convert-to-order", requireWorkflow
   try {
   const card = await getRequest(req.params.cardId, req.params.boardId);
   if (!card) return res.status(404).json({ message: "Travel request not found" });
+  if (!canEditCard(card, req.user || { id: String(req.userId || "") })) {
+    return res.status(403).json({ message: "This case is read-only for you. Only its owner and the people they add can change it.", code: "CARD_READ_ONLY" });
+  }
 
   const quotation = await Quotation.findOne({ _id: req.params.quotationId, card: card._id });
   if (!quotation) return res.status(404).json({ message: "Quotation not found" });
