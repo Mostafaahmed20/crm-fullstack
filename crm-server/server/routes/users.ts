@@ -425,7 +425,7 @@ router.post("/reset-password", resetPasswordRateLimit, async (req: Request, res:
     if (!token || !password) {
       return res.status(400).json({ message: "Token and password are required" });
     }
-    if (String(password).length < 6) {
+    if (String(password).length < 8) {
       return res.status(400).json({ message: "Password must be at least 8 characters" });
     }
 
