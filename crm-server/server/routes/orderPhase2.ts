@@ -1,5 +1,5 @@
 import { Response, Router } from "express";
-import { Order, deriveOrderStatusAfterPayment } from "../models/Order.js";
+import { Order, deriveOrderStatusAfterPayment, paymentWouldExceedTotal } from "../models/Order.js";
 import { OrderQuote, calculateQuoteTotal } from "../models/OrderQuote.js";
 import { OrderPayment, calculateOrderPaymentTotals } from "../models/OrderPayment.js";
 import { uploadOrderAttachment, storeOrderAttachment } from "../lib/orderAttachments.js";
@@ -104,6 +104,18 @@ router.post("/:orderId/payments", requireAnyWorkflowRole(["sales", "accounting"]
     return res.status(409).json({ message: "This payment reference is already recorded", code: "PAYMENT_REFERENCE_DUPLICATE" });
   }
 
+  // Money already recorded on this sale, whether verified or still a pending transfer.
+  const recorded = await OrderPayment.find({ orderId: order._id }).select("amount status");
+  const recordedTotals = calculateOrderPaymentTotals(recorded.map((entry) => ({ amount: entry.amount, status: entry.status })));
+  const committedSoFar = Math.max(0, recordedTotals.paid - recordedTotals.refunded) + recordedTotals.pending;
+  if (paymentWouldExceedTotal(committedSoFar, amount, Number(order.customerTotal || 0))) {
+    return res.status(400).json({
+      message: `This payment would take the sale past its total of ${order.customerTotal} ${order.currency}. ${Math.max(0, Math.round((Number(order.customerTotal || 0) - committedSoFar) * 100) / 100)} ${order.currency} is still open.`,
+      code: "PAYMENT_EXCEEDS_TOTAL",
+      outstanding: Math.max(0, Math.round((Number(order.customerTotal || 0) - committedSoFar) * 100) / 100),
+    });
+  }
+
   let payment;
   try {
     payment = await OrderPayment.create({
@@ -139,7 +151,7 @@ router.post("/:orderId/payments", requireAnyWorkflowRole(["sales", "accounting"]
   );
   // Refunds are reported on their own; money collected never goes below zero.
   order.amountPaid = Math.max(0, postedTotals.net);
-  order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid);
+  order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid, Number(order.customerTotal || 0));
   await order.save();
 
   res.status(201).json(payment);
@@ -179,6 +191,17 @@ router.post("/:orderId/payments/:paymentId/confirm-transfer", requireWorkflowRol
     return res.status(409).json({ message: "Only a pending client transfer can be confirmed" });
   }
 
+  // The sale total may have been amended after this transfer was recorded: confirm only what fits.
+  const others = await OrderPayment.find({ orderId: order._id, _id: { $ne: payment._id } }).select("amount status");
+  const othersTotals = calculateOrderPaymentTotals(others.map((entry) => ({ amount: entry.amount, status: entry.status })));
+  const committedWithoutThis = Math.max(0, othersTotals.paid - othersTotals.refunded) + othersTotals.pending;
+  if (paymentWouldExceedTotal(committedWithoutThis, Number(payment.amount || 0), Number(order.customerTotal || 0))) {
+    return res.status(409).json({
+      message: `Confirming this transfer would take the sale past its total of ${order.customerTotal} ${order.currency}.`,
+      code: "PAYMENT_EXCEEDS_TOTAL",
+    });
+  }
+
   payment.status = "posted";
   payment.paidAt = payment.paidAt || new Date();
   payment.accountantConfirmation = {
@@ -194,7 +217,7 @@ router.post("/:orderId/payments/:paymentId/confirm-transfer", requireWorkflowRol
   const totals = calculateOrderPaymentTotals(allPayments.map((entry) => ({ amount: entry.amount, status: entry.status })));
   // Refunds are reported on their own; money collected never goes below zero.
   order.amountPaid = Math.max(0, totals.net);
-  order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid);
+  order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid, Number(order.customerTotal || 0));
   await order.save();
   await writeAuditEvent({
     req,
@@ -264,7 +287,7 @@ router.patch("/:orderId/payments/:paymentId/status", requireWorkflowRole("accoun
   const totals = calculateOrderPaymentTotals(allPayments.map((entry) => ({ amount: entry.amount, status: entry.status })));
   // Refunds are reported on their own; money collected never goes below zero.
   order.amountPaid = Math.max(0, totals.net);
-  order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid);
+  order.status = deriveOrderStatusAfterPayment(order.status, order.amountPaid, Number(order.customerTotal || 0));
   await order.save();
 
   await writeAuditEvent({

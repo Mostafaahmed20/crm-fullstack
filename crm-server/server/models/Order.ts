@@ -6,6 +6,7 @@ export const ORDER_STATUSES = [
   "awaiting_customer",
   "reserved",
   "partially_paid",
+  "paid",
   "confirmed",
   "ticketed_vouchered",
   "in_travel",
@@ -29,12 +30,34 @@ export type OrderItemProductType = (typeof ORDER_ITEM_PRODUCT_TYPES)[number];
 export const ORDER_ACCOUNTING_STATUSES = ["not_ready", "sent", "received", "closed"] as const;
 export type OrderAccountingStatus = (typeof ORDER_ACCOUNTING_STATUSES)[number];
 
-export function deriveOrderStatusAfterPayment(currentStatus: OrderStatus, amountPaid: number): OrderStatus {
-  const eligibleStatuses: OrderStatus[] = ["draft", "quoted", "awaiting_customer"];
-  if (Number(amountPaid || 0) > 0 && eligibleStatuses.includes(currentStatus)) {
-    return "partially_paid";
+/**
+ * What the sale's payment state should read after money moves. Collecting the full total is its own
+ * state: before this, a sale that was paid in full still read "partially paid" until accounting
+ * closed it, so nobody could tell a settled sale from one still owed.
+ */
+export function deriveOrderStatusAfterPayment(
+  currentStatus: OrderStatus,
+  amountPaid: number,
+  customerTotal?: number
+): OrderStatus {
+  const paid = Number(amountPaid || 0);
+  const total = Number(customerTotal || 0);
+  const paymentStates: OrderStatus[] = ["draft", "quoted", "awaiting_customer", "partially_paid", "paid"];
+
+  if (paid > 0 && total > 0 && paid >= total - 0.005) {
+    return "paid";
+  }
+  if (paid > 0 && paymentStates.includes(currentStatus)) {
+    return currentStatus === "paid" ? "paid" : "partially_paid";
   }
   return currentStatus;
+}
+
+/** Money already recorded (posted or still pending) plus this request may not pass the sale total. */
+export function paymentWouldExceedTotal(committed: number, amount: number, customerTotal: number): boolean {
+  const total = Number(customerTotal || 0);
+  if (!(total > 0)) return false;
+  return Math.round((Number(committed || 0) + Number(amount || 0)) * 100) / 100 > Math.round(total * 100) / 100 + 0.005;
 }
 
 export function deriveOrderStatusAfterSupplierBooking(currentStatus: OrderStatus, bookingStatus: string): OrderStatus {
