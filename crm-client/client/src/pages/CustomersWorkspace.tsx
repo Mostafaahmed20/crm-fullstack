@@ -9,13 +9,14 @@ import {
   CustomerContact,
   CustomerDecisionRole,
   CustomerProfile,
+  CustomerStatement,
   CustomerTag,
   customerApi,
 } from "@/lib/api";
 import { appSettingsApi, DEFAULT_CUSTOMER_RULES, type CustomerRules } from "@/shared/api/appSettings";
 import { countryFromPhone, dialCodeFromPhone } from "@/lib/phone";
 import { useAuth } from "@/contexts/AuthContext";
-import { Building2, Loader2, Plus, Search, Trash2, Users } from "lucide-react";
+import { Building2, FileText, Loader2, Plus, Printer, Search, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 
 const ROLE_OPTIONS: CustomerDecisionRole[] = [
@@ -92,6 +93,10 @@ export default function CustomersWorkspace() {
   const [editingCustomerId, setEditingCustomerId] = useState<string | null>(null);
   const [contactDraft, setContactDraft] = useState<ContactDraft>(EMPTY_CONTACT_DRAFT);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  // The client ledger opens right under the client it belongs to: one table, no extra screen.
+  const [statementFor, setStatementFor] = useState<string | null>(null);
+  const [statement, setStatement] = useState<CustomerStatement | null>(null);
+  const [statementLoading, setStatementLoading] = useState(false);
 
   const isAdminUser = String((user as any)?.role || "").toLowerCase() === "admin";
   // The rules are the team's, read from the server; the server is what enforces them.
@@ -147,6 +152,72 @@ export default function CustomersWorkspace() {
     setEditingCustomerId(null);
     setContactDraft(EMPTY_CONTACT_DRAFT);
     setDetailsOpen(false);
+  };
+
+  const openStatement = async (customerId: string, currency?: string) => {
+    if (!currency && statementFor === customerId) {
+      setStatementFor(null);
+      setStatement(null);
+      return;
+    }
+    setStatementFor(customerId);
+    setStatementLoading(true);
+    try {
+      setStatement(await customerApi.getStatement(customerId, currency));
+    } catch (error: any) {
+      setStatement(null);
+      toast.error(error?.message || "Could not load the statement");
+    } finally {
+      setStatementLoading(false);
+    }
+  };
+
+  const printStatement = () => {
+    if (!statement) return;
+    const money = (value: number) => Number(value || 0).toFixed(2);
+    const escape = (value: string) =>
+      String(value ?? "").replace(/[&<>"]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[char] as string));
+    const rows = statement.entries
+      .map(
+        (entry) => `<tr>
+          <td>${escape(new Date(entry.date).toLocaleDateString())}</td>
+          <td>${escape(entry.description)}</td>
+          <td class="num">${entry.debit ? money(entry.debit) : ""}</td>
+          <td class="num">${entry.credit ? money(entry.credit) : ""}</td>
+          <td class="num">${money(entry.balance)}</td>
+        </tr>`
+      )
+      .join("");
+    const win = window.open("", "_blank", "width=900,height=700");
+    if (!win) {
+      toast.error("Allow pop-ups to print the statement");
+      return;
+    }
+    win.document.write(`<!doctype html><html><head><title>Statement - ${escape(statement.customer.agencyName)}</title>
+      <style>
+        body { font-family: Arial, sans-serif; padding: 28px; color: #0f172a; }
+        h1 { font-size: 20px; margin: 0 0 4px; }
+        .meta { color: #475569; font-size: 12px; margin-bottom: 18px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { border-bottom: 1px solid #e2e8f0; padding: 7px 8px; text-align: left; }
+        th { background: #f1f5f9; }
+        .num { text-align: right; }
+        tfoot td { font-weight: 700; border-top: 2px solid #0f172a; }
+      </style></head><body>
+      <h1>Account statement - ${escape(statement.customer.agencyName)}</h1>
+      <div class="meta">${escape(statement.customer.phone)} ${escape(statement.customer.email)} · ${escape(statement.currency)} · printed ${escape(new Date().toLocaleString())}</div>
+      <table>
+        <thead><tr><th>Date</th><th>Description</th><th class="num">Debit</th><th class="num">Credit</th><th class="num">Balance</th></tr></thead>
+        <tbody>
+          <tr><td></td><td>Opening balance</td><td class="num"></td><td class="num"></td><td class="num">${money(statement.openingBalance)}</td></tr>
+          ${rows}
+        </tbody>
+        <tfoot><tr><td></td><td>Totals</td><td class="num">${money(statement.totals.debit)}</td><td class="num">${money(statement.totals.credit)}</td><td class="num">${money(statement.totals.closingBalance)}</td></tr></tfoot>
+      </table>
+      </body></html>`);
+    win.document.close();
+    win.focus();
+    win.print();
   };
 
   const derivedCountry = countryFromPhone(form.phone);
@@ -578,6 +649,17 @@ export default function CustomersWorkspace() {
                             type="button"
                             size="sm"
                             variant="ghost"
+                            className="text-[#2063E9] hover:text-[#1a51c4]"
+                            onClick={() => void openStatement(customer._id)}
+                            title="Account statement"
+                          >
+                            <FileText className="w-4 h-4 mr-1" />
+                            Statement
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
                             onClick={() => startEdit(customer)}
                             disabled={customerRules.adminOnlyEdit && !isAdminUser}
                             title={customerRules.adminOnlyEdit && !isAdminUser ? "Admin only" : "Edit agency profile"}
@@ -597,6 +679,103 @@ export default function CustomersWorkspace() {
                           </Button>
                         </div>
                       </div>
+
+                      {statementFor === customer._id && (
+                        <div className="mt-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-4">
+                          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="font-semibold">Account statement</div>
+                              <div className="text-xs text-slate-500 dark:text-slate-400">
+                                {customer.agencyName} · everything charged and paid on this client
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {statement && statement.currencies.length > 1 && (
+                                <select
+                                  value={statement.currency}
+                                  onChange={(event) => void openStatement(customer._id, event.target.value)}
+                                  className="h-9 rounded-md border border-slate-300 bg-white px-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                                >
+                                  {statement.currencies.map((currency) => (
+                                    <option key={currency} value={currency}>{currency}</option>
+                                  ))}
+                                </select>
+                              )}
+                              <Button type="button" size="sm" variant="outline" onClick={printStatement} disabled={!statement}>
+                                <Printer className="w-4 h-4 mr-1" />
+                                Print
+                              </Button>
+                            </div>
+                          </div>
+
+                          {statementLoading ? (
+                            <div className="py-6 flex items-center justify-center text-sm text-slate-500">
+                              <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                              Loading statement...
+                            </div>
+                          ) : !statement ? (
+                            <div className="py-6 text-center text-sm text-slate-500">No statement available.</div>
+                          ) : (
+                            <>
+                              <div className="mb-3 flex flex-wrap gap-4 text-xs">
+                                <div>
+                                  <div className="text-slate-500 dark:text-slate-400">Opening balance</div>
+                                  <div className="font-semibold">{statement.openingBalance.toFixed(2)} {statement.currency}</div>
+                                </div>
+                                <div>
+                                  <div className="text-slate-500 dark:text-slate-400">Charged</div>
+                                  <div className="font-semibold">{statement.totals.debit.toFixed(2)} {statement.currency}</div>
+                                </div>
+                                <div>
+                                  <div className="text-slate-500 dark:text-slate-400">Paid</div>
+                                  <div className="font-semibold">{statement.totals.credit.toFixed(2)} {statement.currency}</div>
+                                </div>
+                                <div>
+                                  <div className="text-slate-500 dark:text-slate-400">Balance due</div>
+                                  <div className="font-semibold text-slate-900 dark:text-slate-100">{statement.totals.closingBalance.toFixed(2)} {statement.currency}</div>
+                                </div>
+                                {statement.pending.count > 0 && (
+                                  <div>
+                                    <div className="text-slate-500 dark:text-slate-400">Pending verification</div>
+                                    <div className="font-semibold text-amber-700">{statement.pending.amount.toFixed(2)} {statement.currency}</div>
+                                  </div>
+                                )}
+                              </div>
+
+                              {statement.entries.length === 0 ? (
+                                <div className="rounded-lg border border-dashed border-slate-200 py-6 text-center text-sm text-slate-500 dark:border-slate-700">
+                                  Nothing charged on this client yet.
+                                </div>
+                              ) : (
+                                <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+                                  <table className="min-w-full text-left text-sm">
+                                    <thead className="bg-slate-50 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                      <tr>
+                                        <th className="px-3 py-2">Date</th>
+                                        <th className="px-3 py-2">Description</th>
+                                        <th className="px-3 py-2 text-right">Debit</th>
+                                        <th className="px-3 py-2 text-right">Credit</th>
+                                        <th className="px-3 py-2 text-right">Balance</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {statement.entries.map((entry, index) => (
+                                        <tr key={`${entry.kind}-${entry.reference}-${index}`} className="border-t border-slate-100 dark:border-slate-800">
+                                          <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{new Date(entry.date).toLocaleDateString()}</td>
+                                          <td className="px-3 py-2 text-slate-700 dark:text-slate-200">{entry.description}</td>
+                                          <td className="px-3 py-2 text-right text-slate-700 dark:text-slate-200">{entry.debit ? entry.debit.toFixed(2) : ""}</td>
+                                          <td className="px-3 py-2 text-right text-slate-700 dark:text-slate-200">{entry.credit ? entry.credit.toFixed(2) : ""}</td>
+                                          <td className="px-3 py-2 text-right font-medium text-slate-900 dark:text-slate-100">{entry.balance.toFixed(2)}</td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

@@ -1207,7 +1207,7 @@ export default function OrdersWorkspace() {
                     {activeView === "accounting" && <th className="px-3 py-2">Accounting</th>}
                     <th className="px-3 py-2">Customer total</th>
                     <th className="px-3 py-2">Cost</th>
-                    <th className="px-3 py-2">Margin</th>
+                    <th className="px-3 py-2">Profit</th>
                     <th className="px-3 py-2">Still to collect</th>
                   </tr>
                 </thead>
@@ -1375,7 +1375,7 @@ export default function OrdersWorkspace() {
                         {activeView === "accounting" && <td className="px-3 py-3"><span className={`rounded-md px-2 py-1 text-xs font-medium ${order.accountingStatus === "received" ? "bg-indigo-50 text-indigo-700" : order.accountingStatus === "sent" ? "bg-amber-50 text-amber-700" : "bg-sky-50 text-sky-700"}`}>{({ not_ready: "Ready to send", sent: "Sent", received: "Received" } as Record<string, string>)[order.accountingStatus || "not_ready"]}</span></td>}
                         <td className="px-3 py-3 text-slate-700">{order.customerTotal.toFixed(2)}</td>
                         <td className="px-3 py-3 text-slate-700">{order.totalCost.toFixed(2)}</td>
-                        <td className="px-3 py-3 text-slate-700">{order.grossMargin.toFixed(2)}</td>
+                        <td className={`px-3 py-3 ${order.grossMargin < 0 ? "font-medium text-red-700" : "text-slate-700"}`}>{order.grossMargin.toFixed(2)}</td>
                         <td className="px-3 py-3 font-medium text-slate-900">
                           {Number(order.payment?.verifiedOutstanding ?? order.balance).toFixed(2)}
                           {Number(order.payment?.pendingPaid || 0) > 0 && (

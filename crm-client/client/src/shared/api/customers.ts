@@ -208,6 +208,27 @@ async function tryCustomerApi<T>(request: () => Promise<Response>, fallback: () 
   }
 }
 
+/** One row of a client's ledger: a sale they owe, a payment they made, or a refund. */
+export type CustomerStatementEntry = {
+  date: string;
+  kind: "sale" | "payment" | "refund";
+  reference: string;
+  description: string;
+  debit: number;
+  credit: number;
+  balance: number;
+};
+
+export type CustomerStatement = {
+  customer: { _id: string; agencyName: string; customerName: string; phone: string; email: string };
+  currencies: string[];
+  currency: string;
+  openingBalance: number;
+  entries: CustomerStatementEntry[];
+  totals: { debit: number; credit: number; closingBalance: number };
+  pending: { count: number; amount: number };
+};
+
 export const customerApi = {
   getAll: async (_boardId?: string) => {
     return tryCustomerApi<CustomerProfile[]>(
@@ -290,5 +311,13 @@ export const customerApi = {
       }
     );
   },
-};
 
+  /** The client's ledger, derived from their sales and payments. */
+  getStatement: async (id: string, currency?: string) => {
+    const query = currency ? `?currency=${encodeURIComponent(currency)}` : "";
+    const response = await fetch(`${API_URL}/api/customers/${id}/statement${query}`, {
+      headers: getAuthHeaders(),
+    });
+    return handleResponse<CustomerStatement>(response);
+  },
+};

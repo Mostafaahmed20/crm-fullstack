@@ -11,6 +11,9 @@ import {
 import { User } from "../models/User.js";
 import { Order } from "../models/Order.js";
 import { normalizeUserRole } from "../lib/accessControl.js";
+import { OrderPayment } from "../models/OrderPayment.js";
+import { getAccessibleOrderFilter, orderActor } from "../lib/orderAccess.js";
+import { buildCustomerStatement, statementCurrencies } from "../lib/customerStatement.js";
 import { getCustomerRules } from "../models/AppSetting.js";
 
 const router = Router();
@@ -197,6 +200,48 @@ router.post("/", async (req: AuthRequest, res: Response) => {
       return res.status(409).json({ message: "Customer profile already exists" });
     }
     console.error("Create customer error:", error);
+    res.status(500).json({ message: "Server error" });
+  }
+});
+
+// GET /api/customers/:id/statement - The client's ledger: what they were charged, what they paid,
+// and what is left. Built from the sales and the payments every time it is read, so it can never
+// drift from them. Scoped to the sales this person may see, so a statement cannot show a colleague's
+// client money to someone the Orders screen would hide it from.
+router.get("/:id/statement", async (req: AuthRequest, res: Response) => {
+  try {
+    const customer = await CustomerProfile.findById(req.params.id).lean();
+    if (!customer) return res.status(404).json({ message: "Client not found" });
+
+    const orderFilter = await getAccessibleOrderFilter(orderActor(req));
+    const orders = await Order.find({ customerId: customer._id, ...orderFilter })
+      .select("_id orderNumber createdAt customerTotal currency status")
+      .lean();
+
+    const payments = orders.length
+      ? await OrderPayment.find({ orderId: { $in: orders.map((order: any) => order._id) } })
+          .select("orderId amount currency status paidAt refundedAt createdAt paymentMethod paymentReference")
+          .lean()
+      : [];
+
+    const currencies = statementCurrencies(orders as any, payments as any);
+    const requested = String(req.query.currency || "").trim().toUpperCase();
+    const currency = currencies.includes(requested) ? requested : currencies[0] || requested || "USD";
+    const from = String(req.query.from || "").trim();
+
+    res.json({
+      customer: {
+        _id: customer._id,
+        agencyName: (customer as any).agencyName,
+        customerName: (customer as any).customerName || "",
+        phone: (customer as any).phone || "",
+        email: (customer as any).email || "",
+      },
+      currencies,
+      ...buildCustomerStatement({ orders: orders as any, payments: payments as any, currency, from: from || undefined }),
+    });
+  } catch (error) {
+    console.error("Customer statement error:", error);
     res.status(500).json({ message: "Server error" });
   }
 });
