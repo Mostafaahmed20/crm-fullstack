@@ -1,4 +1,6 @@
 ﻿import "dotenv/config";
+// Must load before the route modules: it teaches every router to forward async failures.
+import "./lib/asyncRouter.js";
 import express from "express";
 import cors from "cors";
 import { createServer } from "http";

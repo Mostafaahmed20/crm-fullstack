@@ -16,6 +16,14 @@ export default function SettingsWorkspace() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { theme, setTheme, toggleTheme, switchable } = useTheme();
   const [settings, setSettings] = useState<{ customerRules: CustomerRules }>(() => ({ customerRules: DEFAULT_CUSTOMER_RULES }));
+  // Load what the team actually saved before the screen can overwrite it with defaults.
+  useEffect(() => {
+    let cancelled = false;
+    void appSettingsApi.getCustomerRules()
+      .then((rules) => { if (!cancelled) setSettings((prev) => ({ ...prev, customerRules: rules })); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");

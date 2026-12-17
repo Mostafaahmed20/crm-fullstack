@@ -248,7 +248,10 @@ router.post("/google", googleRateLimit, async (req: Request, res: Response) => {
         email,
         authProvider: "google",
         googleId,
-        emailVerified: true,
+        // Google proves the address, not that the person belongs in the CRM: a new account from
+        // this door starts switched off like any other sign-up and an admin turns it on.
+        emailVerified: false,
+        isActive: isFirstAccount,
         ...(isFirstAccount ? { role: "admin" } : {}),
         workflowRoles: ["sales"],
       });
@@ -262,6 +265,13 @@ router.post("/google", googleRateLimit, async (req: Request, res: Response) => {
     }
 
     await user.save();
+
+    if ((user as any).isActive === false) {
+      return res.status(403).json({
+        message: "This account is turned off. Ask an admin to switch it back on.",
+        code: "ACCOUNT_DISABLED",
+      });
+    }
 
     const token = generateToken(String(user._id));
     res.json({
@@ -416,7 +426,7 @@ router.post("/reset-password", resetPasswordRateLimit, async (req: Request, res:
       return res.status(400).json({ message: "Token and password are required" });
     }
     if (String(password).length < 6) {
-      return res.status(400).json({ message: "Password must be at least 6 characters" });
+      return res.status(400).json({ message: "Password must be at least 8 characters" });
     }
 
     const user = await User.findOne({

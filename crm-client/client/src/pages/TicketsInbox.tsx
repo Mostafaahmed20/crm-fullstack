@@ -21,6 +21,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { isGlobalAdmin } from "@/lib/authz";
 import { parseLeadMessage } from "@/lib/leadParser";
+import { customerApi } from "@/shared/api/customers";
 import { callLink, cardCustomerName, cardDisplayTitle, whatsappLink } from "@/lib/cardTitle";
 import {
   ArrowUpDown,
@@ -465,6 +466,20 @@ export default function TicketsInbox() {
 
     setQuickAddSaving(true);
     try {
+      // The same client often writes twice. Say so instead of quietly opening a second case for
+      // a number the team already has.
+      const phoneDigits = String(parsed.phone || "").replace(/\D/g, "");
+      let duplicateNote = "";
+      if (phoneDigits.length >= 6) {
+        try {
+          const known = await customerApi.getAll();
+          const clash = (known || []).find((entry: any) => String(entry.phone || "").replace(/\D/g, "") === phoneDigits);
+          if (clash) duplicateNote = ` — تنبيه: الرقم موجود عند العميل «${clash.agencyName || clash.customerName || ""}»`;
+        } catch {
+          // The warning is a courtesy; a failed lookup must not block adding the lead.
+        }
+      }
+
       await cardApi.create(boardId, listId, {
         title: parsed.name,
         description: parsed.request,
@@ -476,8 +491,8 @@ export default function TicketsInbox() {
       });
       await loadTickets();
       setQuickAddText("");
-      setQuickAddTone("success");
-      setQuickAddMessage("تمت إضافة الكارت");
+      setQuickAddTone(duplicateNote ? "error" : "success");
+      setQuickAddMessage(`تمت إضافة الكارت${duplicateNote}`);
       window.setTimeout(() => setQuickAddMessage(""), 4000);
     } catch (error) {
       setQuickAddTone("error");

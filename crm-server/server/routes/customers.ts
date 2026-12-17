@@ -143,6 +143,18 @@ router.post("/", async (req: AuthRequest, res: Response) => {
       phone,
     });
     const rules = await getCustomerRules();
+    const missing = [
+      ...(rules.requireEmail && !normalizedEmail ? ["email"] : []),
+      ...(rules.requireLocation && !normalizedLocation ? ["location"] : []),
+      ...(rules.requireDecisionRole && !normalizedDecisionRole ? ["decisionRole"] : []),
+    ];
+    if (missing.length) {
+      return res.status(400).json({
+        message: `The team's client rules require: ${missing.join(", ")}`,
+        code: "CUSTOMER_RULES_REQUIRED",
+        fields: missing,
+      });
+    }
     if (duplicate && rules.duplicateMode === "block") {
       return res.status(409).json({
         message: duplicateMessage(duplicate.field),
@@ -282,6 +294,20 @@ router.patch("/:id", async (req: AuthRequest, res: Response) => {
         message: duplicateMessage(duplicate.field),
         code: duplicate.field === "phone" ? "CUSTOMER_PHONE_DUPLICATE" : "CUSTOMER_DUPLICATE",
         ...(duplicate.field === "phone" && "id" in duplicate ? { existingCustomerId: (duplicate as any).id } : {}),
+      });
+    }
+
+    const rulesAfter = await getCustomerRules();
+    const missingAfter = [
+      ...(rulesAfter.requireEmail && !String(customer.email || "").trim() ? ["email"] : []),
+      ...(rulesAfter.requireLocation && !String(customer.location || "").trim() ? ["location"] : []),
+      ...(rulesAfter.requireDecisionRole && !String(customer.decisionRole || "").trim() ? ["decisionRole"] : []),
+    ];
+    if (missingAfter.length) {
+      return res.status(400).json({
+        message: `The team's client rules require: ${missingAfter.join(", ")}`,
+        code: "CUSTOMER_RULES_REQUIRED",
+        fields: missingAfter,
       });
     }
 

@@ -33,10 +33,18 @@ export async function authMiddleware(
   try {
     const decoded = jwt.verify(token, JWT_SECRET) as { userId: string };
     const user = await User.findById(decoded.userId).select(
-      "_id role workflowRoles emailVerified canViewAllAnalytics username email"
+      "_id role workflowRoles emailVerified canViewAllAnalytics isActive username email"
     );
     if (!user) {
       return res.status(401).json({ message: "User not found" });
+    }
+    // Read fresh on every request: switching an account off ends its sessions immediately, instead
+    // of leaving a token that still works until it expires.
+    if ((user as any).isActive === false) {
+      return res.status(403).json({
+        message: "This account is turned off. Ask an admin to switch it back on.",
+        code: "ACCOUNT_DISABLED",
+      });
     }
     req.userId = String(user._id);
     req.user = {
