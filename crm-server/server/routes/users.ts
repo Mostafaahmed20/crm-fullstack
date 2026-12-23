@@ -17,7 +17,7 @@ import {
   buildEmailVerificationEmail,
   buildPasswordResetEmail,
 } from "../lib/email.js";
-import { normalizeUserRole } from "../lib/accessControl.js";
+import { isDemoRole, normalizeUserRole } from "../lib/accessControl.js";
 import { normalizeWorkflowRoles, WORKFLOW_ROLES } from "../lib/accessControl.js";
 import { writeAuditEvent } from "../lib/audit.js";
 
@@ -92,6 +92,7 @@ function toAdminUserSummary(user: any) {
     username: user.username,
     email: user.email,
     role: normalizeUserRole(user.role),
+    demo: isDemoRole(user.role),
     workflowRoles: normalizeWorkflowRoles((user as any).workflowRoles, user.role),
     canViewAllAnalytics: Boolean(user.canViewAllAnalytics),
     emailVerified: Boolean(user.emailVerified),
@@ -177,6 +178,7 @@ router.get("/me", authMiddleware, requireVerifiedEmail, async (req: AuthRequest,
         username: user.username,
         email: user.email,
         role: normalizeUserRole(user.role),
+        demo: isDemoRole(user.role),
         workflowRoles: normalizeWorkflowRoles((user as any).workflowRoles, user.role),
         canViewAllAnalytics: Boolean((user as any).canViewAllAnalytics),
         isActive: (user as any).isActive !== false,
@@ -231,6 +233,7 @@ router.post("/login", loginRateLimit, async (req: Request, res: Response) => {
         username: user.username,
         email: user.email,
         role: normalizeUserRole(user.role),
+        demo: isDemoRole(user.role),
         workflowRoles: normalizeWorkflowRoles((user as any).workflowRoles, user.role),
         canViewAllAnalytics: Boolean((user as any).canViewAllAnalytics),
         mustChangePassword: (user as any).mustChangePassword === true,
@@ -317,6 +320,7 @@ router.post("/google", googleRateLimit, async (req: Request, res: Response) => {
         username: user.username,
         email: user.email,
         role: normalizeUserRole(user.role),
+        demo: isDemoRole(user.role),
         workflowRoles: normalizeWorkflowRoles((user as any).workflowRoles, user.role),
         canViewAllAnalytics: Boolean((user as any).canViewAllAnalytics),
       },

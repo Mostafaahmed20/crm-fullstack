@@ -36,6 +36,14 @@ export function hasWorkflowRole(user: { role?: unknown; workflowRoles?: unknown 
   return normalizeWorkflowRoles(user?.workflowRoles, user?.role).includes(required);
 }
 
+/**
+ * A demo account is an ordinary account that only ever reaches demo records. It is never an admin,
+ * whatever else the record says, so it cannot open the Users page or touch real client data.
+ */
+export function isDemoRole(role: unknown): boolean {
+  return typeof role === "string" && role.trim().toLowerCase() === "demo";
+}
+
 export function normalizeUserRole(role: unknown): "user" | "admin" {
   if (typeof role !== "string") return "user";
   return role.trim().toLowerCase() === "admin" ? "admin" : "user";

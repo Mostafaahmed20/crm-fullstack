@@ -3,6 +3,8 @@ import { Server } from "http";
 import jwt from "jsonwebtoken";
 import { env } from "./config/env.js";
 import { isAllowedCorsOrigin } from "./lib/cors.js";
+import { User } from "./models/User.js";
+import { Board } from "./models/Board.js";
 
 const JWT_SECRET = env.JWT_SECRET;
 
@@ -68,10 +70,22 @@ export function setupSocket(server: Server) {
       socket.join(`user:${socket.data.userId}`);
     }
 
-    // Join a board room
-    socket.on("join-board", (boardId: string) => {
-      socket.join(`board:${boardId}`);
-      console.log(`📋 User ${socket.data.userId} joined board ${boardId}`);
+    // Join a board room. A demo session is kept to demo boards, so a live board's events
+    // (client names, sale amounts) can never reach it.
+    socket.on("join-board", async (boardId: string) => {
+      try {
+        const user = await User.findById(socket.data.userId).select("role");
+        const demo = String((user as any)?.role || "").trim().toLowerCase() === "demo";
+        const board = await Board.findOne({
+          _id: boardId,
+          ...(demo ? { demo: true } : { demo: { $ne: true } }),
+        }).select("_id");
+        if (!board) return;
+        socket.join(`board:${boardId}`);
+        console.log(`📋 User ${socket.data.userId} joined board ${boardId}`);
+      } catch {
+        // A bad board id simply does not join.
+      }
     });
 
     // Leave a board room

@@ -3,6 +3,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { Route, Router as WouterRouter, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
+import DemoBadge from "./components/DemoBadge";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AuthProvider } from "./contexts/AuthContext";
 import { SocketProvider } from "./contexts/SocketContext";
@@ -50,6 +51,7 @@ function App() {
               <Toaster />
               <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
                 <Routes />
+                <DemoBadge />
               </WouterRouter>
             </TooltipProvider>
           </SocketProvider>

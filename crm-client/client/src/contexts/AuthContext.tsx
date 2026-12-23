@@ -5,6 +5,8 @@ interface User {
   username: string;
   email: string;
   role?: string;
+  /** True for the public demo account: sample data only. */
+  demo?: boolean;
   workflowRoles?: Array<"sales" | "operations" | "accounting">;
   canViewAllAnalytics?: boolean;
 }

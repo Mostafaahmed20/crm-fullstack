@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 export interface IUser extends Document {
   username: string;
   email: string;
-  role: "user" | "admin";
+  role: "user" | "admin" | "demo";
   workflowRoles?: Array<"sales" | "operations" | "accounting">;
   canViewAllAnalytics: boolean;
   password?: string;
@@ -28,7 +28,7 @@ const userSchema = new mongoose.Schema<IUser>(
     email: { type: String, required: true, unique: true, lowercase: true },
     role: {
       type: String,
-      enum: ["user", "admin"],
+      enum: ["user", "admin", "demo"],
       default: "user",
       lowercase: true,
       trim: true,

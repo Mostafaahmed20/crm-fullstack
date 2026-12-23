@@ -1,6 +1,8 @@
 ﻿import "dotenv/config";
 // Must load before the route modules: it teaches every router to forward async failures.
 import "./lib/asyncRouter.js";
+// Must load before the models compile: it puts the demo boundary on every collection.
+import "./lib/demoScope.js";
 import express from "express";
 import cors from "cors";
 import { createServer } from "http";

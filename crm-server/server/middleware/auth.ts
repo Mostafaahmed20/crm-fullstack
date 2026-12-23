@@ -2,7 +2,8 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { User } from "../models/User.js";
 import { env } from "../config/env.js";
-import { normalizeUserRole, normalizeWorkflowRoles } from "../lib/accessControl.js";
+import { isDemoRole, normalizeUserRole, normalizeWorkflowRoles } from "../lib/accessControl.js";
+import { runWithDemoScope } from "../lib/demoContext.js";
 
 const JWT_SECRET = env.JWT_SECRET;
 
@@ -14,6 +15,8 @@ export interface AuthRequest extends Request {
     workflowRoles: Array<"sales" | "operations" | "accounting">;
     emailVerified: boolean;
     canViewAllAnalytics: boolean;
+    /** A demo session reads and writes only records marked demo. */
+    demo: boolean;
     username?: string;
     email?: string;
   };
@@ -47,16 +50,20 @@ export async function authMiddleware(
       });
     }
     req.userId = String(user._id);
+    const demo = isDemoRole(user.role);
     req.user = {
       id: String(user._id),
       role: normalizeUserRole(user.role),
       workflowRoles: normalizeWorkflowRoles((user as any).workflowRoles, user.role),
       emailVerified: Boolean(user.emailVerified),
       canViewAllAnalytics: Boolean((user as any).canViewAllAnalytics),
+      demo,
       username: user.username,
       email: user.email,
     };
-    next();
+    // Everything the rest of this request reads or writes is scoped from here on: a demo session
+    // sees only demo records, and a real session never sees them.
+    return runWithDemoScope(demo, next);
   } catch {
     return res.status(401).json({ message: "Invalid token" });
   }
